@@ -97,7 +97,12 @@ export class Viewport extends Disposable {
       ].join('\n');
     }));
 
-    this._register(this._bufferService.onResize(() => this.queueSync()));
+    this._register(this._bufferService.onResize(() => {
+      // A resize can reflow the buffer and move ydisp without firing onScroll, so sync the
+      // scroll position to the buffer rather than to the last remembered ydisp (#6172)
+      this._latestYDisp = undefined;
+      this.queueSync();
+    }));
     // The renderer's dimensions can change after the buffer resizes, for example when the resize
     // lands while the renderer is paused
     this._register(this._renderService.onDimensionsChange(() => this.queueSync()));
