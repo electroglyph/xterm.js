@@ -1310,7 +1310,7 @@ declare module '@xterm/headless' {
      * The most recently added handler is tried first.
      * @returns An IDisposable you can call to remove this handler.
      */
-    registerCsiHandler(id: IFunctionIdentifier, callback: (params: (number | number[])[]) => boolean): IDisposable;
+    registerCsiHandler(id: IFunctionIdentifier, callback: (params: (number | number[])[]) => boolean | Promise<boolean>): IDisposable;
 
     /**
      * Adds a handler for DCS escape sequences.
@@ -1329,7 +1329,7 @@ declare module '@xterm/headless' {
      * The most recently added handler is tried first.
      * @returns An IDisposable you can call to remove this handler.
      */
-    registerDcsHandler(id: IFunctionIdentifier, callback: (data: string, param: (number | number[])[]) => boolean): IDisposable;
+    registerDcsHandler(id: IFunctionIdentifier, callback: (data: string, param: (number | number[])[]) => boolean | Promise<boolean>): IDisposable;
 
     /**
      * Adds a handler for ESC escape sequences.
@@ -1342,7 +1342,7 @@ declare module '@xterm/headless' {
      * The most recently added handler is tried first.
      * @returns An IDisposable you can call to remove this handler.
      */
-    registerEscHandler(id: IFunctionIdentifier, handler: () => boolean): IDisposable;
+    registerEscHandler(id: IFunctionIdentifier, handler: () => boolean | Promise<boolean>): IDisposable;
 
     /**
      * Adds a handler for OSC escape sequences.
@@ -1360,7 +1360,7 @@ declare module '@xterm/headless' {
      * The most recently added handler is tried first.
      * @returns An IDisposable you can call to remove this handler.
      */
-    registerOscHandler(ident: number, callback: (data: string) => boolean): IDisposable;
+    registerOscHandler(ident: number, callback: (data: string) => boolean | Promise<boolean>): IDisposable;
 
     /**
      * Adds a handler for APC escape sequences.
@@ -1378,7 +1378,7 @@ declare module '@xterm/headless' {
      * added handler is tried first.
      * @returns An IDisposable you can call to remove this handler.
      */
-    registerApcHandler(id: IFunctionIdentifier, callback: (data: string) => boolean): IDisposable;
+    registerApcHandler(id: IFunctionIdentifier, callback: (data: string) => boolean | Promise<boolean>): IDisposable;
 
     /**
      * Whether the parser is partway through an escape sequence (ESC, CSI, OSC,

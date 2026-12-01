@@ -3634,7 +3634,11 @@ export class InputHandler extends Disposable implements IInputHandler {
       report += colorSequence(attr.extended.underlineColor, 50);
       return f(`P1$r${report}m`);
     }
-    if (data === ' q') return f(`P1$r${STYLES[opts.cursorStyle] - (opts.cursorBlink ? 1 : 0)} q`);
+    if (data === ' q') {
+      const cursorStyle = this._coreService.decPrivateModes.cursorStyle ?? opts.cursorStyle;
+      const cursorBlink = this._coreService.decPrivateModes.cursorBlink ?? opts.cursorBlink;
+      return f(`P1$r${STYLES[cursorStyle] - (cursorBlink ? 1 : 0)} q`);
+    }
     return f(`P0$r`);
   }
 

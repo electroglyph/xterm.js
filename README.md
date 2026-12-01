@@ -264,6 +264,9 @@ Xterm.js is used in many world-class applications to provide great terminal expe
 - [**BitFun**](https://github.com/GCWing/BitFun): Open-source desktop AI agent whose integrated terminals and read-only terminal output views use xterm.js with the Fit, Web Links, and WebGL addons.
 - [**Naqsh**](https://ibraryunus.com/apps/naqsh/): Small, borderless macOS terminal built on Tauri and xterm.js, with tabs, split panes, a command palette and a drop-down quick terminal.
 - [**Onigio**](https://onigio.com): Desktop and web AI agent; the terminal pane in its agent workspace and its background task output views use xterm.js with the Fit addon.
+- [**Orchestrator.inc**](https://orchestrator.inc): Open-source desktop app for macOS, Windows and Linux that runs coding agents such as Claude Code and Codex in parallel, each in its own git worktree. Every agent terminal is rendered with xterm.js and the WebGL, Fit, Search, Unicode 11 and Web Links addons.
+- [**StandTerm**](https://github.com/askac/standterm): Local-first browser terminal for SSH, host-local shells, and UART sessions, with controlled external-agent access. Its terminal tabs use xterm.js with the Fit, WebGL, Web Links, and Unicode 11 addons.
+- [**Shellshare**](https://github.com/vitorbaptista/shellshare): Live terminal broadcasting from a single command, end-to-end encrypted and read-only. Great for teaching, working together, and safely letting AI agents read your shell output.
 - [And much more...](https://github.com/xtermjs/xterm.js/network/dependents?package_id=UGFja2FnZS0xNjYzMjc4OQ%3D%3D)
 
 Do you use xterm.js in your application as well? Please [open a Pull Request](https://github.com/sourcelair/xterm.js/pulls) to include it here. We would love to have it on our list. Please add any new contributions to the end of the list.
