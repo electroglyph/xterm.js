@@ -137,16 +137,24 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   private _updateDimensions(): void {
     const dpr = this._coreBrowserService.dpr;
-    this.dimensions.device.char.width = this._charSizeService.width * dpr;
-    this.dimensions.device.char.height = Math.ceil(this._charSizeService.height * dpr);
+    const charWidth = this._charSizeService.width;
+    const charHeight = this._charSizeService.height;
+    // Keep a square font's natural advance on both axes when no extra spacing was requested.
+    // Rounding only the height makes its cell taller at fractional device pixel ratios.
+    const squareCells = charWidth > 0 && charWidth === charHeight &&
+      this._optionsService.rawOptions.lineHeight === 1 && this._optionsService.rawOptions.letterSpacing === 0;
+    this.dimensions.device.char.width = charWidth * dpr;
+    this.dimensions.device.char.height = squareCells ? this.dimensions.device.char.width : Math.ceil(charHeight * dpr);
     this.dimensions.device.cell.width = this.dimensions.device.char.width + Math.round(this._optionsService.rawOptions.letterSpacing);
-    this.dimensions.device.cell.height = Math.floor(this.dimensions.device.char.height * this._optionsService.rawOptions.lineHeight);
+    this.dimensions.device.cell.height = squareCells
+      ? this.dimensions.device.char.height
+      : Math.floor(this.dimensions.device.char.height * this._optionsService.rawOptions.lineHeight);
     this.dimensions.device.char.left = 0;
     this.dimensions.device.char.top = 0;
     this.dimensions.device.canvas.width = this.dimensions.device.cell.width * this._bufferService.cols;
     this.dimensions.device.canvas.height = this.dimensions.device.cell.height * this._bufferService.rows;
-    this.dimensions.css.canvas.width = Math.round(this.dimensions.device.canvas.width / dpr);
-    this.dimensions.css.canvas.height = Math.round(this.dimensions.device.canvas.height / dpr);
+    this.dimensions.css.canvas.width = squareCells ? charWidth * this._bufferService.cols : Math.round(this.dimensions.device.canvas.width / dpr);
+    this.dimensions.css.canvas.height = squareCells ? charHeight * this._bufferService.rows : Math.round(this.dimensions.device.canvas.height / dpr);
     this.dimensions.css.cell.width = this.dimensions.css.canvas.width / this._bufferService.cols;
     this.dimensions.css.cell.height = this.dimensions.css.canvas.height / this._bufferService.rows;
 

@@ -28,6 +28,34 @@ test.describe('DOM Renderer Integration Tests', () => {
   injectSharedRendererTests(ctxWrapper);
   injectSharedRendererTestsStandalone(ctxWrapper, () => {});
 
+  test('preserves a square font grid at fractional device pixel ratios', async () => {
+    const squareContext = await createTestContext(ctx.browser);
+    try {
+      await openTerminal(squareContext, { cols: 10, rows: 5, lineHeight: 1, letterSpacing: 0 });
+      const dimensions = await squareContext.page.evaluate(() => {
+        const core = (window as any).term._core;
+        Object.defineProperty(core._coreBrowserService, 'dpr', { value: 1.25 });
+        const charSizeService = core._charSizeService;
+        charSizeService.width = 13;
+        charSizeService.height = 13;
+        const renderer = core._renderService._renderer.value;
+        renderer.handleCharSizeChanged();
+        return {
+          deviceWidth: renderer.dimensions.device.cell.width,
+          deviceHeight: renderer.dimensions.device.cell.height,
+          cssWidth: renderer.dimensions.css.cell.width,
+          cssHeight: renderer.dimensions.css.cell.height
+        };
+      });
+      strictEqual(dimensions.deviceWidth, 16.25);
+      strictEqual(dimensions.deviceHeight, 16.25);
+      strictEqual(dimensions.cssWidth, 13);
+      strictEqual(dimensions.cssHeight, 13);
+    } finally {
+      await squareContext.page.close();
+    }
+  });
+
   test('#5240: glyphs taller than the cell are not clipped by their row', async () => {
     // Halve the ascent of a bundled font so its glyphs are taller than the cell
     await ctx.page.evaluate(`(async () => {
