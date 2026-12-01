@@ -41,6 +41,20 @@ test.describe('WebGL Renderer Integration Tests', async () => {
     `);
   });
 
+  test('updates the GPU viewport when the observed canvas is smaller than the grid', async () => {
+    const dimensions = await ctx.page.evaluate(() => {
+      const renderer = (window as any).addon._renderer;
+      const gl: WebGL2RenderingContext = renderer._gl;
+      const { width, height } = renderer.dimensions.device.canvas;
+      renderer._setCanvasDevicePixelDimensions(width - 2, height - 2);
+      return {
+        viewport: Array.from(gl.getParameter(gl.VIEWPORT)),
+        expected: [0, 0, width - 2, height - 2]
+      };
+    });
+    expect(dimensions.viewport).toEqual(dimensions.expected);
+  });
+
   test('rounds fractional character dimensions to the nearest device pixel', async () => {
     const testContext = await createTestContext(ctx.browser);
     try {
