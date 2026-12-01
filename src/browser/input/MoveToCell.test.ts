@@ -23,7 +23,7 @@ describe('MoveToCell', () => {
    */
   function fillLine(y: number, chars: string[], isWrapped: boolean = false): void {
     const line = bufferService.buffer.lines.get(bufferService.buffer.ybase + y)!;
-    line.isWrapped = isWrapped;
+    bufferService.buffer.setWrapped(bufferService.buffer.ybase + y, isWrapped);
     let x = 0;
     for (const char of chars) {
       const width = /^[一-鿿\ud800-\udbff]/.test(char) ? 2 : 1;

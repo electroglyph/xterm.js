@@ -61,7 +61,7 @@ interface ITestWebglAddon extends WebglAddon {
   _renderer?: ITestRenderer;
 }
 
-interface ITestWindow extends Window {
+interface ITestWindow {
   Terminal: new (options?: ITerminalOptions & ITerminalInitOnlyOptions) => ITestTerminal;
   WebglAddon: new (options?: IWebglAddonOptions) => ITestWebglAddon;
   term: ITestTerminal;

@@ -37,22 +37,20 @@ interface ITestWebglAddon extends WebglAddon {
   _renderer?: ITestRenderer;
 }
 
-declare global {
-  interface Window { // eslint-disable-line @typescript-eslint/naming-convention
-    Terminal: TestTerminalConstructor;
-    WebglAddon: TestWebglAddonConstructor;
-    term: ITestTerminal;
-    addon?: ITestWebglAddon;
-  }
+interface ITestWindow {
+  Terminal: TestTerminalConstructor;
+  WebglAddon: TestWebglAddonConstructor;
+  term: ITestTerminal;
+  addon?: ITestWebglAddon;
 }
 
 async function loadWebglStrict(ctx: ITestContext): Promise<void> {
   await ctx.page.evaluate(() => {
-    window.addon = new window.WebglAddon({ preserveDrawingBuffer: true });
-    window.term.loadAddon(window.addon);
+    (window as unknown as ITestWindow).addon = new (window as unknown as ITestWindow).WebglAddon({ preserveDrawingBuffer: true });
+    (window as unknown as ITestWindow).term.loadAddon((window as unknown as ITestWindow).addon!);
   });
   const isWebglRenderer = await ctx.page.evaluate(() => {
-    return !!window.addon && window.term?._core?._renderService?._renderer?.value === window.addon._renderer;
+    return !!(window as unknown as ITestWindow).addon && (window as unknown as ITestWindow).term?._core?._renderService?._renderer?.value === (window as unknown as ITestWindow).addon?._renderer;
   });
   expect(isWebglRenderer, 'WebGL renderer must be active').toBe(true);
 }
@@ -75,7 +73,7 @@ async function writeAndWaitForRender(ctx: ITestContext, data: string): Promise<v
  */
 async function tagCurrentAtlas(ctx: ITestContext): Promise<void> {
   const tagged = await ctx.page.evaluate(() => {
-    const atlas = window.term._core?._renderService?._renderer?.value?._charAtlas;
+    const atlas = (window as unknown as ITestWindow).term._core?._renderService?._renderer?.value?._charAtlas;
     if (!atlas) {
       return false;
     }
@@ -93,7 +91,7 @@ async function tagCurrentAtlas(ctx: ITestContext): Promise<void> {
 
 async function readAtlasProbe(ctx: ITestContext): Promise<{ sameInstance: boolean, disposeCount: number | undefined }> {
   return ctx.page.evaluate(() => {
-    const atlas = window.term._core?._renderService?._renderer?.value?._charAtlas;
+    const atlas = (window as unknown as ITestWindow).term._core?._renderService?._renderer?.value?._charAtlas;
     return {
       sameInstance: atlas?.__probeTag === 'original',
       disposeCount: atlas?.__probeDisposeCount
@@ -142,7 +140,7 @@ test.describe('link layer must not churn the shared texture atlas', () => {
       // Re-assigning the same theme fires onChangeColors, which the link layer
       // also listens to; the atlas config is unchanged so it must be reused.
       await ctx.page.evaluate(() => {
-        window.term.options.theme = { ...window.term.options.theme };
+        (window as unknown as ITestWindow).term.options.theme = { ...(window as unknown as ITestWindow).term.options.theme };
       });
       await writeAndWaitForRender(ctx, ' again');
 
