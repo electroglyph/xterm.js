@@ -2817,7 +2817,7 @@ export class InputHandler extends Disposable implements IInputHandler {
         break;
       case 6:
         // cursor position
-        const y = this._activeBuffer.y + 1;
+        const y = this._activeBuffer.y + 1 - (this._coreService.decPrivateModes.origin ? this._activeBuffer.scrollTop : 0);
         const x = Math.min(this._activeBuffer.x + 1, this._bufferService.cols);
         this._coreService.triggerDataEvent(`${C0.ESC}[${y};${x}R`);
         break;
@@ -2832,7 +2832,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     switch (params.params[0]) {
       case 6:
         // cursor position
-        const y = this._activeBuffer.y + 1;
+        const y = this._activeBuffer.y + 1 - (this._coreService.decPrivateModes.origin ? this._activeBuffer.scrollTop : 0);
         const x = Math.min(this._activeBuffer.x + 1, this._bufferService.cols);
         this._coreService.triggerDataEvent(`${C0.ESC}[?${y};${x}R`);
         break;
