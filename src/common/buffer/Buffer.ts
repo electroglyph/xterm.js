@@ -377,7 +377,7 @@ export class Buffer extends Disposable implements IBuffer {
     for (let y = this.lines.length - 1; y >= 0; y--) {
       // Check whether this line is a problem
       let nextLine = this.lines.get(y) as BufferLine;
-      if (!nextLine || !nextLine.isWrapped && nextLine.getTrimmedLength() <= newCols) {
+      if (!nextLine || !nextLine.isWrapped && nextLine.getReflowLength() <= newCols) {
         continue;
       }
 
@@ -397,7 +397,7 @@ export class Buffer extends Disposable implements IBuffer {
         }
       }
 
-      const lastLineLength = wrappedLines[wrappedLines.length - 1].getTrimmedLength();
+      const lastLineLength = wrappedLines[wrappedLines.length - 1].getReflowLength();
       const destLineLengths = reflowSmallerGetNewLineLengths(wrappedLines, this._cols, newCols);
       const linesToAdd = destLineLengths.length - wrappedLines.length;
       let trimmedLines: number;

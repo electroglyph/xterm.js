@@ -102,8 +102,14 @@ export interface IAttributeData {
   getUnderlineVariantOffset(): number;
 }
 
+export interface ICellOverlay {
+  readonly codePoint: number;
+  readonly rgb: number;
+}
+
 /** Cell data */
 export interface ICellData extends IAttributeData {
+  overlay?: ICellOverlay;
   content: number;
   combinedData: string;
   isCombined(): number;
@@ -118,6 +124,9 @@ export interface ICellData extends IAttributeData {
  * Interface for a line in the terminal buffer.
  */
 export interface IBufferLine {
+  readonly overlays: ReadonlyMap<number, ICellOverlay> | undefined;
+  setOverlay(column: number, value: ICellOverlay | undefined): boolean;
+  getReflowLength(): number;
   length: number;
   readonly isWrapped: boolean;
   get(index: number): CharData;

@@ -75,6 +75,75 @@ describe('InputHandler', () => {
     inputHandler = new TestInputHandler(bufferService, new MockCharsetService(), coreService, new MockLogService(), optionsService, oscLinkService, new MockMouseStateService(), new MockUnicodeService());
   });
 
+  describe('cell glyph overlays', () => {
+    it('sets, replaces and clears an overlay without changing the base cell or cursor', async () => {
+      await inputHandler.parseP('\x1b[34;40mO\x1b[1D');
+      const line = bufferService.buffer.lines.get(0)!;
+      const original = line.loadCell(0, new CellData());
+      const command = '\x1b[>43;255;64;64+z';
+      for (let i = 0; i <= command.length; i++) {
+        await inputHandler.parseP(command.slice(0, i));
+        await inputHandler.parseP(command.slice(i));
+        assert.deepEqual(line.overlays?.get(0), { codePoint: 43, rgb: 0xFF4040 });
+        await inputHandler.parseP('\x1b[>0+z');
+        assert.isUndefined(line.overlays);
+      }
+      await inputHandler.parseP(command);
+      for (const suffix of ['0;0;0;0+z', '43;256;0;0+z', '43:1;2;3;4+z', '43;255;0+z', '55296;0;0;0+z', '1114112;0;0;0+z', '769;0;0;0+z', '30028;0;0;0+z']) {
+        await inputHandler.parseP('\x1b[>' + suffix);
+        assert.deepEqual(line.overlays?.get(0), { codePoint: 43, rgb: 0xFF4040 });
+      }
+      await inputHandler.parseP('\x1b[>47;0;0;0+z');
+      assert.deepEqual(line.overlays?.get(0), { codePoint: 47, rgb: 0 });
+      await inputHandler.parseP('\x1b[>+z');
+      assert.isUndefined(line.overlays);
+      assert.deepEqual(line.loadCell(0, new CellData()), original);
+      assert.deepEqual(getCursor(bufferService), [0, 0]);
+    });
+
+    it('targets the last column during pending wrap and ignores wide cells', async () => {
+      bufferService.resize(4, 6);
+      await inputHandler.parseP('abcd\x1b[>43;255;0;0+z界');
+      const first = bufferService.buffer.lines.get(0)!;
+      const second = bufferService.buffer.lines.get(1)!;
+      assert.deepEqual(first.overlays?.get(3), { codePoint: 43, rgb: 0xFF0000 });
+      assert.strictEqual(second.translateToString(true), '界');
+      await inputHandler.parseP('\x1b[2;1H\x1b[>43;255;0;0+z\x1b[2;2H\x1b[>43;255;0;0+z');
+      assert.isUndefined(second.overlays);
+      await inputHandler.parseP('\x1b[1;4HX');
+      assert.isUndefined(first.overlays);
+    });
+
+    it('preserves overlays on protected cells and keeps screen buffers independent', async () => {
+      await inputHandler.parseP('\x1b[1"qA\x1b[0"qB\x1b[1;1H\x1b[>43;255;0;0+z\x1b[1;2H\x1b[>47;0;255;0+z');
+      const normal = bufferService.buffer.lines.get(0)!;
+      await inputHandler.parseP('\x1b[1;1H\x1b[?2K');
+      assert.deepEqual(Array.from(normal.overlays ?? []), [[0, { codePoint: 43, rgb: 0xFF0000 }]]);
+      await inputHandler.parseP('\x1b[?1049h\x1b[1;1H\x1b[>47;0;255;0+z');
+      const alternate = bufferService.buffer.lines.get(0)!;
+      assert.deepEqual(alternate.overlays?.get(0), { codePoint: 47, rgb: 0x00FF00 });
+      await inputHandler.parseP('\x1b[?1049l');
+      assert.strictEqual(bufferService.buffer.lines.get(0), normal);
+      assert.deepEqual(normal.overlays?.get(0), { codePoint: 43, rgb: 0xFF0000 });
+      await inputHandler.parseP('\x1b[2K');
+      assert.isUndefined(normal.overlays);
+    });
+
+    it('preserves an overlay on a trailing blank through reflow in both directions', async () => {
+      bufferService.resize(8, 6);
+      await inputHandler.parseP('A\x1b[1;7H\x1b[>43;255;0;0+z\x1b[3;1H');
+      bufferService.resize(4, 6);
+      const continuation = bufferService.buffer.lines.get(1)!;
+      assert.strictEqual(continuation.translateToString(true), '');
+      assert.deepEqual(Array.from(continuation.overlays ?? []), [[2, { codePoint: 43, rgb: 0xFF0000 }]]);
+      bufferService.resize(8, 6);
+      const line = bufferService.buffer.lines.get(0)!;
+      assert.strictEqual(line.translateToString(true), 'A');
+      assert.deepEqual(Array.from(line.overlays ?? []), [[6, { codePoint: 43, rgb: 0xFF0000 }]]);
+      assert.isUndefined(bufferService.buffer.lines.get(1)!.overlays);
+    });
+  });
+
   describe('SL/SR/DECIC/DECDC', () => {
     beforeEach(() => {
       bufferService.resize(5, 5);

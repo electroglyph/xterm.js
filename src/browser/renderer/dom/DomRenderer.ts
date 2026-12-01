@@ -340,6 +340,7 @@ export class DomRenderer extends Disposable implements IRenderer {
     // Add missing elements
     for (let i = this._rowElements.length; i <= rows; i++) {
       const row = this._document.createElement('div');
+      row.style.position = 'relative';
       this._rowContainer.appendChild(row);
       this._rowElements.push(row);
       this._rowHasBlinkingCells.push(false);
@@ -560,7 +561,9 @@ export class DomRenderer extends Disposable implements IRenderer {
           this._widthCache,
           -1,
           -1,
-          rowInfo
+          rowInfo,
+          this.dimensions.css.cell.height,
+          this._bufferService.cols
         )
       );
       this._setRowBlinkState(y, rowInfo.hasBlinkingCells);
@@ -639,7 +642,9 @@ export class DomRenderer extends Disposable implements IRenderer {
           this._widthCache,
           enabled ? (i === y ? x : 0) : -1,
           enabled ? ((i === y2 ? x2 : cols) - 1) : -1,
-          rowInfo
+          rowInfo,
+          this.dimensions.css.cell.height,
+          this._bufferService.cols
         )
       );
       this._setRowBlinkState(i, rowInfo.hasBlinkingCells);

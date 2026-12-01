@@ -421,6 +421,9 @@ function drawPathNegativeDefinitionCharacter(
   if (backgroundColor) {
     ctx.fillStyle = backgroundColor;
     ctx.strokeStyle = backgroundColor;
+  } else {
+    // An overlay has no background paint. Cut through the glyph to reveal the base cell.
+    ctx.globalCompositeOperation = 'destination-out';
   }
 
   ctx.lineWidth = devicePixelRatio;

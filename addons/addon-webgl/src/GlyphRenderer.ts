@@ -4,6 +4,7 @@
  */
 import { TextureAtlas } from './TextureAtlas';
 import { IRenderDimensions } from 'browser/renderer/shared/Types';
+import { ICellOverlay } from 'common/buffer/Types';
 import { NULL_CELL_CODE } from 'common/buffer/Constants';
 import { Disposable, toDisposable } from 'common/Lifecycle';
 import { Terminal } from '@xterm/xterm';
@@ -91,6 +92,7 @@ let $leftCellPadding = 0;
 let $clippedPixels = 0;
 
 export class GlyphRenderer extends Disposable {
+  private readonly _overlayRows: (Float32Array | undefined)[] = [];
   private readonly _program: WebGLProgram;
   private readonly _vertexArrayObject: IWebGLVertexArrayObject;
   private readonly _projectionLocation: WebGLUniformLocation;
@@ -230,6 +232,43 @@ export class GlyphRenderer extends Disposable {
     return false;
   }
 
+  public updateOverlayRow(y: number, overlays: ReadonlyMap<number, ICellOverlay> | undefined): void {
+    if (y < this._overlayRows.length) {
+      this._overlayRows[y] = undefined;
+    }
+    if (!overlays?.size || !this._atlas) {
+      return;
+    }
+
+    const vertices = new Float32Array(Math.min(overlays.size, this._terminal.cols) * Constants.INDICES_PER_CELL);
+    const dimensions = this._dimensions.device;
+    let offset = 0;
+    for (const [x, overlay] of overlays) {
+      if (x >= this._terminal.cols) {
+        continue;
+      }
+      const glyph = this._atlas.getRasterizedOverlay(overlay.codePoint, overlay.rgb);
+      if (!glyph.size.x || !glyph.size.y) {
+        continue;
+      }
+      vertices[offset] = -glyph.offset.x;
+      vertices[offset + 1] = -glyph.offset.y;
+      vertices[offset + 2] = glyph.size.x / dimensions.canvas.width;
+      vertices[offset + 3] = glyph.size.y / dimensions.canvas.height;
+      vertices[offset + 4] = glyph.texturePage;
+      vertices[offset + 5] = glyph.texturePositionClipSpace.x;
+      vertices[offset + 6] = glyph.texturePositionClipSpace.y;
+      vertices[offset + 7] = glyph.sizeClipSpace.x;
+      vertices[offset + 8] = glyph.sizeClipSpace.y;
+      vertices[offset + 9] = x / this._terminal.cols;
+      vertices[offset + 10] = y / this._terminal.rows;
+      offset += Constants.INDICES_PER_CELL;
+    }
+    if (offset) {
+      this._overlayRows[y] = vertices.subarray(0, offset);
+    }
+  }
+
   public updateCell(x: number, y: number, code: number, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
     // Since this function is called for every cell (`rows*cols`), it must be very optimized. It
     // should not instantiate any variables unless a new glyph is drawn to the cache where the
@@ -305,6 +344,7 @@ export class GlyphRenderer extends Disposable {
   }
 
   public clear(): void {
+    this._overlayRows.length = 0;
     const terminal = this._terminal;
     const newCount = terminal.cols * terminal.rows * Constants.INDICES_PER_CELL;
 
@@ -391,6 +431,21 @@ export class GlyphRenderer extends Disposable {
 
     // Draw the viewport
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
+
+    bufferLength = 0;
+    for (const row of this._overlayRows) {
+      if (row) {
+        activeBuffer.set(row, bufferLength);
+        bufferLength += row.length;
+      }
+    }
+    if (bufferLength) {
+      gl.bufferData(gl.ARRAY_BUFFER, activeBuffer.subarray(0, bufferLength), gl.STREAM_DRAW);
+      // Preserve source-over alpha when the terminal canvas itself is transparent.
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
   }
 
   public setAtlas(atlas: ITextureAtlas): void {

@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { CharData, ICellData, IExtendedAttrs } from './Types';
+import { CharData, ICellData, ICellOverlay, IExtendedAttrs } from './Types';
 import { stringFromCodePoint } from '../input/TextDecoder';
 import { CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, CHAR_DATA_ATTR_INDEX, Content } from './Constants';
 import { AttributeData, ExtendedAttrs } from './AttributeData';
@@ -25,6 +25,7 @@ export class CellData extends AttributeData implements ICellData {
   public bg = 0;
   public extended: IExtendedAttrs = new ExtendedAttrs();
   public combinedData = '';
+  public overlay?: ICellOverlay;
   /** Whether cell contains a combined string. */
   public isCombined(): number {
     return this.content & Content.IS_COMBINED_MASK;
@@ -56,6 +57,7 @@ export class CellData extends AttributeData implements ICellData {
   }
   /** Set data from CharData */
   public setFromCharData(value: CharData): void {
+    this.overlay = undefined;
     this.fg = value[CHAR_DATA_ATTR_INDEX];
     this.bg = 0;
     let combined = false;

@@ -10,6 +10,8 @@ import { ITestContext, createTestContext, openTerminal } from '../../../test/pla
 interface ITestRendererWithAtlasCanvas {
   readonly _charAtlas?: {
     readonly _tmpCanvas?: HTMLCanvasElement;
+    readonly pages: { canvas: HTMLCanvasElement }[];
+    getRasterizedOverlay(codePoint: number, rgb: number): { size: { y: number }, texturePage: number, texturePosition: { y: number } };
   };
 }
 
@@ -28,6 +30,29 @@ test.describe('WebGL custom glyphs', () => {
   if (platform() === 'linux') {
     test.skip(({ browserName }) => browserName === 'firefox' || browserName === 'webkit');
   }
+
+  test('stores the entire overlay when a cell is taller than a normal atlas page', async ({ browser }) => {
+    const ctx = await createTestContext(browser);
+    try {
+      await openTerminal(ctx, { cols: 2, rows: 2, fontSize: 24, lineHeight: 40 });
+      await ctx.page.evaluate(`
+        window.addon = new window.WebglAddon({ customGlyphs: true });
+        window.term.loadAddon(window.addon);
+      `);
+      await writeAndWaitForRender(ctx, '\x1b[>9608;255;0;0+z');
+      const dimensions = await ctx.page.evaluate(() => {
+        const renderer = window.term._core?._renderService?._renderer?.value as ITestRendererWithAtlasCanvas;
+        const atlas = renderer._charAtlas!;
+        const glyph = atlas.getRasterizedOverlay(0x2588, 0xFF0000);
+        const canvas = atlas.pages[glyph.texturePage].canvas;
+        return { height: glyph.size.y, bottom: glyph.texturePosition.y + glyph.size.y, pageHeight: canvas.height };
+      });
+      expect(dimensions.height).toBeGreaterThan(512);
+      expect(dimensions.bottom).toBeLessThanOrEqual(dimensions.pageHeight);
+    } finally {
+      await ctx.page.close();
+    }
+  });
 
   test('pattern glyphs render after the terminal is adopted into another document', async ({ browser }) => {
     const ctx = await createTestContext(browser);

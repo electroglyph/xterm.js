@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { CharData, IAttributeData, IBufferLine, ICellData, IExtendedAttrs } from './Types';
+import { CharData, IAttributeData, IBufferLine, ICellData, ICellOverlay, IExtendedAttrs } from './Types';
 import { AttributeData } from './AttributeData';
 import { CellData } from './CellData';
 import { Attributes, BgFlags, CHAR_DATA_ATTR_INDEX, CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, Content, NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR } from './Constants';
@@ -72,7 +72,35 @@ export class BufferLine implements IBufferLine {
   protected _combined: {[index: number]: string} = {};
   /** Sparse cache; only read when `HAS_EXTENDED` is set in `_data`. */
   protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = {};
+  private _overlays: Map<number, ICellOverlay> | undefined;
   public length: number;
+
+  public get overlays(): ReadonlyMap<number, ICellOverlay> | undefined {
+    return this._overlays;
+  }
+
+  public setOverlay(column: number, value: ICellOverlay | undefined): boolean {
+    const previous = this._overlays?.get(column);
+    if (value === previous || (value && previous?.codePoint === value.codePoint && previous.rgb === value.rgb)) {
+      return false;
+    }
+    if (value) {
+      (this._overlays ??= new Map()).set(column, value);
+    } else if (this._overlays?.delete(column) && this._overlays.size === 0) {
+      this._overlays = undefined;
+    }
+    return true;
+  }
+
+  public getReflowLength(): number {
+    let length = this.getTrimmedLength();
+    if (this._overlays) {
+      for (const column of this._overlays.keys()) {
+        length = Math.max(length, column + 1);
+      }
+    }
+    return length;
+  }
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
   // WARNING - this field is likely to be removed or made private
@@ -126,6 +154,9 @@ export class BufferLine implements IBufferLine {
    */
   public set(index: number, value: CharData): void {
     this._cacheValid = false;
+    if (this._overlays) {
+      this.setOverlay(index, undefined);
+    }
     this._data[index * Constants.CELL_INDICIES + Cell.FG] = value[CHAR_DATA_ATTR_INDEX];
     if (value[CHAR_DATA_CHAR_INDEX].length > 1) {
       this._combined[index] = value[1];
@@ -218,6 +249,7 @@ export class BufferLine implements IBufferLine {
       cell.combinedData = '';
     }
     cell.extended = this.getExtended(index);
+    cell.overlay = this._overlays?.get(index);
     return cell;
   }
 
@@ -255,6 +287,9 @@ export class BufferLine implements IBufferLine {
    * Set data at `index` to `cell`.
    */
   public setCell(index: number, cell: ICellData): void {
+    if (this._overlays || cell.overlay) {
+      this.setOverlay(index, cell.overlay);
+    }
     this._cacheValid = false;
     if (cell.content & Content.IS_COMBINED_MASK) {
       this._combined[index] = cell.combinedData;
@@ -274,6 +309,9 @@ export class BufferLine implements IBufferLine {
    */
   public setCellFromCodepoint(index: number, codePoint: number, width: number, attrs: IAttributeData): void {
     this._cacheValid = false;
+    if (this._overlays) {
+      this.setOverlay(index, undefined);
+    }
     if (attrs.bg & BgFlags.HAS_EXTENDED) {
       this._extendedAttrs[index] = attrs.extended;
     }
@@ -291,6 +329,9 @@ export class BufferLine implements IBufferLine {
    */
   public addCodepointToCell(index: number, codePoint: number, width: number): void {
     this._cacheValid = false;
+    if (this._overlays) {
+      this.setOverlay(index, undefined);
+    }
     let content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
     if (content & Content.IS_COMBINED_MASK) {
       // we already have a combined string, simply add
@@ -449,6 +490,13 @@ export class BufferLine implements IBufferLine {
           delete this._extendedAttrs[key];
         }
       }
+      if (this._overlays) {
+        for (const column of this._overlays.keys()) {
+          if (column >= cols) {
+            this.setOverlay(column, undefined);
+          }
+        }
+      }
       // handle fullwidth at line end: reset last cell if it is first cell of a wide char
       if (cols && this.getWidth(cols - 1) === 2) {
         this.setCellFromCodepoint(cols - 1, 0, 1, fillCellData);
@@ -502,6 +550,7 @@ export class BufferLine implements IBufferLine {
       this._data.set(line._data);
     }
     this.length = line.length;
+    this._overlays = !blank && line._overlays ? new Map(line._overlays) : undefined;
     if (blank) {
       // a blank line may never hold combined or extended attrs,
       // thus we can skip handling them
@@ -524,6 +573,7 @@ export class BufferLine implements IBufferLine {
       // a blank line may never hold combined or extended attrs,
       // thus we can skip handling them
       newLine._copySparseMapsFrom(this);
+      newLine._overlays = this._overlays && new Map(this._overlays);
     }
     newLine._isWrapped = this._isWrapped;
     return newLine;
@@ -556,6 +606,9 @@ export class BufferLine implements IBufferLine {
           this._data[(destCol + cell) * Constants.CELL_INDICIES + i] = srcData[(srcCol + cell) * Constants.CELL_INDICIES + i];
         }
         this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
+        if (this._overlays || src._overlays) {
+          this.setOverlay(destCol + cell, src._overlays?.get(srcCol + cell));
+        }
       }
     } else {
       for (let cell = 0; cell < length; cell++) {
@@ -563,6 +616,9 @@ export class BufferLine implements IBufferLine {
           this._data[(destCol + cell) * Constants.CELL_INDICIES + i] = srcData[(srcCol + cell) * Constants.CELL_INDICIES + i];
         }
         this._copyCellMapsFrom(src, srcCol + cell, destCol + cell);
+        if (this._overlays || src._overlays) {
+          this.setOverlay(destCol + cell, src._overlays?.get(srcCol + cell));
+        }
       }
     }
   }

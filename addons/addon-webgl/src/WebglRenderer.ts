@@ -468,6 +468,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (y = start; y <= end; y++) {
       row = y + terminal.buffer.ydisp;
       const bufferLine = terminal.buffer.lines.get(row);
+      this._glyphRenderer.value!.updateOverlayRow(y, bufferLine?.overlays);
       if (!bufferLine) {
         this._model.lineLengths[y] = 0;
         for (x = 0; x < terminal.cols; x++) {

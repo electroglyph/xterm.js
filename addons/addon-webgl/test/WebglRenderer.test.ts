@@ -9,7 +9,7 @@ import { ITestContext, createTestContext, openTerminal } from '../../../test/pla
 import { platform } from 'os';
 
 let ctx: ITestContext;
-const ctxWrapper: ISharedRendererTestContext = { value: undefined } as any;
+const ctxWrapper: ISharedRendererTestContext = { value: undefined, expectWebgl: true } as any;
 test.beforeAll(async ({ browser }) => {
   ctx = await createTestContext(browser);
   await openTerminal(ctx);

@@ -91,7 +91,7 @@ export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, o
     // Work backwards and remove any rows at the end that only contain null cells
     let countToRemove = 0;
     for (let i = wrappedLines.length - 1; i > 0; i--) {
-      if (i > destLineIndex || wrappedLines[i].getTrimmedLength() === 0) {
+      if (i > destLineIndex || wrappedLines[i].getReflowLength() === 0) {
         countToRemove++;
       } else {
         break;
@@ -215,12 +215,12 @@ export function reflowSmallerGetNewLineLengths(wrappedLines: BufferLine[], oldCo
 export function getWrappedLineTrimmedLength(lines: BufferLine[], i: number, cols: number): number {
   // If this is the last row in the wrapped line, get the actual trimmed length
   if (i === lines.length - 1) {
-    return lines[i].getTrimmedLength();
+    return lines[i].getReflowLength();
   }
   // Detect whether the following line starts with a wide character and the end of the current line
   // is null, if so then we can be pretty sure the null character should be excluded from the line
   // length]
-  const endsInNull = !(lines[i].hasContent(cols - 1)) && lines[i].getWidth(cols - 1) === 1;
+  const endsInNull = !lines[i].overlays?.has(cols - 1) && !lines[i].hasContent(cols - 1) && lines[i].getWidth(cols - 1) === 1;
   const followingLineStartsWithWide = lines[i + 1].getWidth(0) === 2;
   if (endsInNull && followingLineStartsWithWide) {
     return cols - 1;

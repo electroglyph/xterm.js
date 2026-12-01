@@ -5,12 +5,14 @@
 
 import { IImage32, decodePng } from '@lunapaint/png-codec';
 import { LocatorScreenshotOptions, test } from '@playwright/test';
+import { strictEqual } from 'assert';
 import { ITheme } from '@xterm/xterm';
 import { ITestContext, openTerminal, pollFor, pollForApproximate } from './TestUtils';
 
 export interface ISharedRendererTestContext {
   value: ITestContext;
   skipDomExceptions?: boolean;
+  expectWebgl?: boolean;
 }
 
 
@@ -24,6 +26,121 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
     `);
     // Clear the cached screenshot before each test
     frameDetails = undefined;
+  });
+
+  test('composites cell glyph overlays and restores the cell after clear', async () => {
+    const terminal = ctx.value;
+    if (ctx.expectWebgl) {
+      await pollFor(terminal.page, () => terminal.page.evaluate('Boolean(window.addon?.textureAtlas)'), true);
+    }
+    await terminal.page.evaluate(`
+      window.term.options.theme = { foreground: '#0080ff', background: '#000000', cursor: '#ffff00' };
+    `);
+    await terminal.proxy.write('\x1b[?25lO\x1b[1D');
+
+    const getPixels = async (column: number): Promise<number[]> => {
+      const { decoded, cols, rows } = await getFrameDetails(terminal);
+      const start = Math.ceil(column * decoded.width / cols);
+      const end = Math.floor((column + 1) * decoded.width / cols);
+      const pixels: number[] = [];
+      for (let y = 0; y < Math.floor(decoded.height / rows); y++) {
+        for (let x = start; x < end; x++) {
+          const i = (y * decoded.width + x) * 4;
+          pixels.push((decoded.data[i] << 16) | (decoded.data[i + 1] << 8) | decoded.data[i + 2]);
+        }
+      }
+      return pixels;
+    };
+    await pollFor(terminal.page, async () => (await getPixels(0)).some(rgb => (rgb & 255) > 128), true);
+    const base = await getPixels(0);
+    await terminal.proxy.write('\x1b[>43;255;0;0+z');
+    await pollFor(terminal.page, async () => {
+      const pixels = await getPixels(0);
+      return pixels.some(rgb => rgb >> 16 > 128)
+        && pixels.some(rgb => (rgb & 255) > 128)
+        && pixels.includes(0);
+    }, true);
+
+    await terminal.proxy.select(0, 0, 1);
+    await pollFor(terminal.page, async () => (await getPixels(0)).some(rgb => rgb >> 16 > 128), true);
+    strictEqual(await terminal.page.evaluate('window.term.getSelection()'), 'O');
+    await terminal.proxy.clearSelection();
+
+    await terminal.page.evaluate(`window.term.options.cursorStyle = 'bar'`);
+    await terminal.proxy.focus();
+    await terminal.proxy.write('\x1b[?25h');
+    await pollFor(terminal.page, async () => {
+      const pixels = await getPixels(0);
+      return pixels.includes(0xFFFF00) && pixels.some(rgb => rgb >> 16 > 128 && (rgb >> 8 & 255) < 40);
+    }, true);
+    await terminal.proxy.write('\x1b[?25l');
+    await terminal.page.evaluate(`window.term.options.cursorStyle = 'block'`);
+
+    await terminal.proxy.write('\x1b[>43;0;255;0+z');
+    await pollFor(terminal.page, async () => (await getPixels(0)).some(rgb => (rgb >> 8 & 255) > 200), true);
+    await terminal.proxy.write('\x1b[>0+z');
+    await pollFor(terminal.page, () => getPixels(0), base);
+
+    await terminal.proxy.write('\x1b[1;5H\x1b[>43;255;0;0+z');
+    await pollFor(terminal.page, async () => (await getPixels(4)).some(rgb => rgb >> 16 > 128), true);
+    strictEqual(await terminal.page.evaluate('window.term.buffer.active.getLine(0).translateToString(true)'), 'O');
+    await terminal.proxy.write('\x1b[>0+z');
+    await pollFor(terminal.page, async () => (await getPixels(4)).every(rgb => rgb === 0), true);
+
+    if (ctx.expectWebgl) {
+      // The negative diamond has a red interior and a blue cutout around it.
+      const diamond = 0x1FBBF;
+      await terminal.proxy.write('\x1b[1;1H\x1b[48;2;0;0;255;38;2;255;0;0m' + String.fromCodePoint(diamond));
+      await pollFor(terminal.page, async () => (await getPixels(0)).includes(0xFF0000), true);
+      const reference = await getPixels(0);
+      await terminal.proxy.write('\x1b[1;1H\x1b[38;2;0;0;255m█\x1b[1;1H');
+      await pollFor(terminal.page, async () => !(await getPixels(0)).includes(0xFF0000), true);
+      await terminal.proxy.write(`\x1b[>${diamond};255;0;0+z`);
+      await pollFor(terminal.page, async () => (await getPixels(0)).includes(0xFF0000), true);
+      const overlaid = await getPixels(0);
+      // Normal atlas glyphs threshold near-background pixels. Compare the red coverage
+      // across the entire cell, allowing for that difference at antialiased edges.
+      const meanError = reference.reduce((sum, rgb, i) =>
+        sum + Math.abs((rgb >> 16) - (overlaid[i] >> 16)), 0) / reference.length;
+      strictEqual(meanError < 12, true, `Mean red-channel error: ${meanError}`);
+      await terminal.proxy.write('\x1b[0m');
+    }
+
+    await terminal.proxy.write('\x1b[1;1H\x1b[>43;255;0;0+z' + '\r\n'.repeat(await terminal.proxy.rows));
+    await pollFor(terminal.page, async () => (await getPixels(0)).every(rgb => rgb === 0), true);
+    await terminal.proxy.scrollLines(-1);
+    await pollFor(terminal.page, async () => (await getPixels(0)).some(rgb => rgb >> 16 > 128), true);
+    await terminal.proxy.scrollLines(1);
+    await terminal.proxy.write('\x1b[?25h');
+  });
+
+  test('renders only visible overlays when the alternate screen narrows', async () => {
+    const terminal = ctx.value;
+    const cols = await terminal.proxy.cols;
+    const rows = await terminal.proxy.rows;
+    const red = '\x1b[>9608;255;0;0+z';
+    try {
+      await terminal.proxy.resize(8, 2);
+      await terminal.proxy.write('\x1b[?1049h\x1b[?25l');
+      for (let row = 1; row <= 2; row++) {
+        for (let column = 1; column <= 8; column++) {
+          await terminal.proxy.write(`\x1b[${row};${column}H${red}`);
+        }
+      }
+      await pollForCellColorFresh(terminal, 8, 2, [255, 0, 0, 255]);
+      await terminal.proxy.resize(2, 2);
+      await terminal.proxy.write('\x1b[1;1H\x1b[>9608;0;255;0+z');
+      await pollForCellColorFresh(terminal, 1, 1, [0, 255, 0, 255]);
+      await pollForCellColorFresh(terminal, 2, 2, [255, 0, 0, 255]);
+      if (!ctx.expectWebgl) {
+        strictEqual(await terminal.page.locator('.xterm-rows canvas').count(), 4);
+      }
+      await terminal.proxy.resize(8, 2);
+      await pollForCellColorFresh(terminal, 8, 2, [255, 0, 0, 255]);
+    } finally {
+      await terminal.proxy.write('\x1b[?1049l\x1b[?25h');
+      await terminal.proxy.resize(cols, rows);
+    }
   });
 
   test.describe('colors', () => {

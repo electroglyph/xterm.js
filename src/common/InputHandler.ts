@@ -202,6 +202,8 @@ export class InputHandler extends Disposable implements IInputHandler {
     /**
      * CSI handler
      */
+    // @vt: #Y  CSI  CELLGLYPHOVERLAY  "Cell glyph overlay"  "CSI > Pc ; Pr ; Pg ; Pb + z"  "Set a colored glyph overlay. CSI > 0 + z clears it."
+    this._parser.registerCsiHandler({ prefix: '>', intermediates: '+', final: 'z' }, params => this._setCellOverlay(params));
     this._parser.registerCsiHandler({ final: '@' }, params => this.insertChars(params));
     this._parser.registerCsiHandler({ intermediates: ' ', final: '@' }, params => this.scrollLeft(params));
     this._parser.registerCsiHandler({ final: 'A' }, params => this.cursorUp(params));
@@ -512,6 +514,41 @@ export class InputHandler extends Disposable implements IInputHandler {
         end: Math.min(viewportEnd, this._bufferService.rows - 1)
       });
     }
+  }
+
+  private _setCellOverlay(params: IParams): boolean {
+    const codePoint = params.params[0];
+    const clear = params.length === 1 && codePoint === 0;
+    if (!clear && params.length !== 4) {
+      return true;
+    }
+    for (let i = 0; i < params.length; i++) {
+      if (params.hasSubParams(i)) {
+        return true;
+      }
+    }
+
+    const red = params.params[1];
+    const green = params.params[2];
+    const blue = params.params[3];
+    if (!clear && (
+      codePoint < 0x20 || codePoint > 0x10FFFF ||
+      (codePoint >= 0x7F && codePoint <= 0x9F) || codePoint === 0xAD ||
+      (codePoint >= 0xD800 && codePoint <= 0xDFFF) ||
+      red > 255 || green > 255 || blue > 255 ||
+      UnicodeService.extractWidth(this._unicodeService.charProperties(codePoint, 0)) !== 1
+    )) {
+      return true;
+    }
+
+    const buffer = this._activeBuffer;
+    const line = buffer.lines.get(buffer.ybase + buffer.y);
+    const column = Math.min(buffer.x, this._bufferService.cols - 1);
+    if (line?.getWidth(column) === 1 &&
+        line.setOverlay(column, clear ? undefined : { codePoint, rgb: (red << 16) | (green << 8) | blue })) {
+      this._dirtyRowTracker.markDirty(buffer.y);
+    }
+    return true;
   }
 
   public print(data: Uint32Array, start: number, end: number): void {

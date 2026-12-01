@@ -919,3 +919,65 @@ describe('BufferLine', function(): void {
     });
   });
 });
+
+describe('BufferLine overlays', () => {
+  it('moves overlays with shifted cells and clears reused scratch data', () => {
+    const line = new BufferLine(6, NULL_CELL_DATA);
+    for (let i = 0; i < 6; i++) {
+      line.setCellFromCodepoint(i, 65 + i, 1, NULL_CELL_DATA);
+    }
+    const first = { codePoint: 43, rgb: 0xFF0000 };
+    const second = { codePoint: 47, rgb: 0x00FF00 };
+    line.setOverlay(1, first);
+    line.setOverlay(3, second);
+    line.insertCells(1, 1, NULL_CELL_DATA);
+    assert.strictEqual(line.translateToString(), 'A BCDE');
+    assert.strictEqual(line.overlays?.get(2), first);
+    assert.strictEqual(line.overlays?.get(4), second);
+
+    line.deleteCells(1, 2, NULL_CELL_DATA);
+    assert.strictEqual(line.translateToString(), 'ACDE  ');
+    assert.deepEqual(Array.from(line.overlays ?? []), [[2, second]]);
+
+    const cell = line.loadCell(2, new CellData());
+    cell.fg = 1;
+    line.setCell(2, cell);
+    assert.strictEqual(line.overlays?.get(2), second);
+    line.setCell(2, line.loadCell(0, cell));
+    assert.isUndefined(line.overlays);
+  });
+
+  it('preserves sources and clears stale destinations during overlapping range copies', () => {
+    const line = new BufferLine(5, NULL_CELL_DATA);
+    const first = { codePoint: 43, rgb: 0 };
+    const second = { codePoint: 47, rgb: 0xFFFFFF };
+    line.setOverlay(0, first);
+    line.setOverlay(2, second);
+    line.setOverlay(4, first);
+
+    line.copyCellsFrom(line, 0, 1, 4, true);
+    assert.strictEqual(line.overlays?.get(1), first);
+    assert.isUndefined(line.overlays?.get(2));
+    assert.strictEqual(line.overlays?.get(3), second);
+    assert.isUndefined(line.overlays?.get(4));
+
+    line.copyCellsFrom(line, 1, 0, 4, false);
+    assert.strictEqual(line.overlays?.get(0), first);
+    assert.isUndefined(line.overlays?.get(1));
+    assert.strictEqual(line.overlays?.get(2), second);
+    assert.isUndefined(line.overlays?.get(3));
+  });
+
+  it('copies overlays independently and drops them when shrinking or recycling', () => {
+    const line = new BufferLine(6, NULL_CELL_DATA);
+    const overlay = { codePoint: 43, rgb: 0 };
+    line.setOverlay(5, overlay);
+    const copy = line.clone();
+    line.resize(3, NULL_CELL_DATA);
+    line.resize(6, NULL_CELL_DATA);
+    assert.isUndefined(line.overlays);
+    assert.strictEqual(copy.overlays?.get(5), overlay);
+    copy.copyFrom(line, true);
+    assert.isUndefined(copy.overlays);
+  });
+});

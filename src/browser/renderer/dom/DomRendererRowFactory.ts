@@ -4,7 +4,7 @@
  */
 
 import { IColor } from '../../../common/Types';
-import { IBufferLine, ICellData } from '../../../common/buffer/Types';
+import { IBufferLine, ICellData, ICellOverlay } from '../../../common/buffer/Types';
 import { INVERTED_DEFAULT_COLOR } from '../shared/Constants';
 import { WHITESPACE_CELL_CHAR, Attributes } from '../../../common/buffer/Constants';
 import { CellData } from '../../../common/buffer/CellData';
@@ -73,10 +73,13 @@ export class DomRendererRowFactory {
     widthCache: WidthCache,
     linkStart: number,
     linkEnd: number,
-    rowInfo?: { hasBlinkingCells: boolean }
+    rowInfo?: { hasBlinkingCells: boolean },
+    cellHeight: number = 0,
+    visibleColumns: number = lineData.length
   ): HTMLSpanElement[] {
 
     const elements: HTMLSpanElement[] = [];
+    let cursorStroke: HTMLSpanElement | undefined;
     if (rowInfo) {
       rowInfo.hasBlinkingCells = false;
     }
@@ -252,6 +255,7 @@ export class DomRendererRowFactory {
         }
       }
 
+      const cursorClassStart = classes.length;
       if (!this._coreService.isCursorHidden && isCursorCell && this._coreService.isCursorInitialized) {
         classes.push(RowCss.CURSOR_CLASS);
         if (this._coreBrowserService.isFocused) {
@@ -285,6 +289,12 @@ export class DomRendererRowFactory {
             }
           }
         }
+      }
+
+      if (classes.length > cursorClassStart + 1 && lineData.overlays?.has(x) &&
+          !classes.includes(RowCss.CURSOR_STYLE_BLOCK_CLASS)) {
+        cursorStroke = this._createOverlayElement(x, cellWidth);
+        cursorStroke.className = classes.splice(cursorClassStart).join(' ');
       }
 
       if (cell.isBold()) {
@@ -488,7 +498,69 @@ export class DomRendererRowFactory {
       charElement.textContent = text;
     }
 
+    if (lineData.overlays) {
+      for (const [column, overlay] of lineData.overlays) {
+        if (column >= visibleColumns) {
+          continue;
+        }
+        const element = this._createOverlayElement(column, cellWidth);
+        element.style.color = channels.toCss(overlay.rgb >> 16, overlay.rgb >> 8 & 255, overlay.rgb & 255);
+        element.style.overflow = 'hidden';
+        element.appendChild(this._createOverlayGlyph(overlay, cellWidth, cellHeight));
+        elements.push(element);
+      }
+      if (cursorStroke) {
+        elements.push(cursorStroke);
+      }
+    }
+
     return elements;
+  }
+
+  private _createOverlayElement(column: number, cellWidth: number): HTMLSpanElement {
+    const element = this._document.createElement('span');
+    element.setAttribute('aria-hidden', 'true');
+    element.style.position = 'absolute';
+    element.style.zIndex = '3';
+    element.style.top = '0';
+    element.style.left = `${column * cellWidth}px`;
+    element.style.width = `${cellWidth}px`;
+    element.style.pointerEvents = 'none';
+    element.style.userSelect = 'none';
+    return element;
+  }
+
+  private _createOverlayGlyph(overlay: ICellOverlay, cellWidth: number, cellHeight: number): HTMLCanvasElement | Text {
+    const options = this._optionsService.rawOptions;
+    const text = String.fromCodePoint(overlay.codePoint);
+    if (!cellWidth || !cellHeight) {
+      return this._document.createTextNode(text);
+    }
+    const canvas = this._document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return this._document.createTextNode(text);
+    }
+
+    const dpr = this._coreBrowserService.dpr;
+    const font = `${options.fontWeight} ${options.fontSize}px ${options.fontFamily}`;
+    ctx.font = font;
+    const metrics = ctx.measureText('W');
+    if (!Number.isFinite(metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent)) {
+      return this._document.createTextNode(text);
+    }
+    canvas.width = Math.ceil(cellWidth * dpr);
+    canvas.height = Math.ceil(cellHeight * dpr);
+    canvas.style.width = `${cellWidth}px`;
+    canvas.style.height = `${cellHeight}px`;
+    ctx.scale(canvas.width / cellWidth, canvas.height / cellHeight);
+    ctx.font = font;
+    const baseline = (cellHeight + metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
+    ctx.fillText(text, 0, baseline);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = channels.toCss(overlay.rgb >> 16, overlay.rgb >> 8 & 255, overlay.rgb & 255);
+    ctx.fillRect(0, 0, cellWidth, cellHeight);
+    return canvas;
   }
 
   private _applyMinimumContrast(element: HTMLElement, bg: IColor, fg: IColor, cell: ICellData, bgOverride: IColor | undefined, fgOverride: IColor | undefined): boolean {
