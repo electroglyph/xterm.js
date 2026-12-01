@@ -176,6 +176,7 @@ describe('Terminal', () => {
         isComposing: false,
         isSendingComposition: false,
         keydown: (ev: KeyboardEvent) => ev.keyCode !== 229,
+        input: () => false,
         syncTextareaValue: () => { }
       };
       term.keyDown({ preventDefault: () => { }, stopPropagation: () => { }, type: 'keydown', keyCode: 229, key: 'Unidentified' } as KeyboardEvent);

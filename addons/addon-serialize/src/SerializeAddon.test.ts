@@ -394,7 +394,7 @@ describe('SerializeAddon', () => {
         }
       });
     });
-    
+
     describe('lines longer than cols', () => {
       // A column shrink on the alt buffer leaves its lines at the old length, see
       // https://github.com/xtermjs/xterm.js/issues/6228
