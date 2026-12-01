@@ -1,5 +1,34 @@
 # [![xterm.js](images/logo-full.png)](https://xtermjs.org)
 
+## Cell glyph overlays on the `overlay` branch
+
+> [!IMPORTANT]
+> **Draw a colored glyph over any single-column terminal cell.** The cell keeps its original glyph, foreground, and background. They show through wherever the overlay has no ink. Use a build from this branch with either the DOM renderer or the WebGL addon.
+
+Each cell holds one overlay. Move the cursor to the target cell, then send one of these private ANSI escape sequences. `ESC [` is written as `\x1b[` in JavaScript. Send the bytes without spaces.
+
+| Action | Escape sequence |
+| --- | --- |
+| Set or replace | `ESC[>codepoint;red;green;blue+z` |
+| Clear | `ESC[>0+z` |
+
+Use a decimal Unicode code point and three decimal RGB values from 0 to 255. The overlay glyph must be one Unicode scalar that the terminal counts as one column. Blank cells can carry overlays. Both commands leave the cursor in place.
+
+```js
+// On an open terminal, draw a blue O at row 5, column 12 (one-based).
+terminal.write('\x1b[5;12H\x1b[34mO\x1b[0m');
+
+// Move back to the same cell and layer a red + over the O.
+terminal.write('\x1b[5;12H\x1b[>43;255;64;64+z');
+
+// Send this later to remove the red + and reveal the O underneath.
+// terminal.write('\x1b[5;12H\x1b[>0+z');
+```
+
+Write the base text first. Printing replacement text or erasing the cell also clears its overlay. Selection, copying, and search use the base text. See [cell glyph overlay details](overlay.md) for the full behavior.
+
+## About xterm.js
+
 Xterm.js is a frontend component that enables applications to bring fully-featured terminals to their users in the browser. It's used by popular projects such as [VS Code](https://code.visualstudio.com/) (and its forks), [Tabby](https://tabby.sh/) and [Hyper](https://hyper.is/).
 
 ## Features
