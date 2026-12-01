@@ -19,14 +19,14 @@ const CJK = '你';
 /** Long enough for the deferred setTimeout(0) send in CompositionHelper to have run. */
 const SETTLE_MS = 250;
 
-let ctx: ITestContext;
-test.beforeAll(async ({ browser }) => {
-  ctx = await createTestContext(browser);
-});
-test.afterAll(async () => await ctx.page.close());
-
 test.describe('IME composition', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Input.imeSetComposition is a CDP method');
+
+  let ctx: ITestContext;
+  test.beforeAll(async ({ browser }) => {
+    ctx = await createTestContext(browser);
+  });
+  test.afterAll(async () => await ctx?.page.close());
 
   /** Opens a terminal, records onData, and runs `fn` with a CDP session attached. */
   async function withComposition(kitty: boolean, fn: (cdp: CDPSession) => Promise<void>): Promise<string[]> {
