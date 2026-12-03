@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { CellGlyphRasterizer, usesCellGlyphs } from 'browser/renderer/shared/CellGlyph';
+import { CellGlyphRasterizer } from 'browser/renderer/shared/CellGlyph';
 import { IColorContrastCache } from 'browser/Types';
 import { cacheKeyBg } from './CharAtlasUtils';
 import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
@@ -98,7 +98,7 @@ export class TextureAtlas implements ITextureAtlas {
     private readonly _unicodeService: IUnicodeService,
     private readonly _logService: ILogService
   ) {
-    if (_config.lineHeight === 1 && _config.letterSpacing === 0 && usesCellGlyphs(_config.fontFamily)) {
+    if (_config.lineHeight === 1 && _config.letterSpacing === 0) {
       this._cellGlyphs = new CellGlyphRasterizer(_document);
     }
     this._createNewPage();
@@ -813,9 +813,9 @@ export class TextureAtlas implements ITextureAtlas {
 
     // Draw the character
     if (!customGlyph) {
-      const tile = this._cellGlyphs?.draw(chars, this._config.fontFamily, fontStyle + fontWeight, this._tmpCtx.fillStyle);
+      const tile = this._cellGlyphs?.draw(chars, this._config.fontFamily, fontStyle + fontWeight, this._tmpCtx.fillStyle, chWidth);
       if (tile) {
-        this._tmpCtx.drawImage(tile, padding, padding, this._config.deviceCellWidth, this._config.deviceCellHeight);
+        this._tmpCtx.drawImage(tile, padding, padding, this._config.deviceCellWidth * chWidth, this._config.deviceCellHeight);
       } else {
         this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight);
       }

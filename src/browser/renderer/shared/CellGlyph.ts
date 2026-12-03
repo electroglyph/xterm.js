@@ -3,14 +3,9 @@
  * @license MIT
  */
 
-// A multiple of nine puts Kreative Square's 7:2 ascent/descent on integer pixels.
-// Sample the whole em before fitting it to the cell. In particular, never fit
-// the ink bounds: the empty portions of a partial tile belong to its design.
+// Measure the font at high resolution so hinting at the display size cannot
+// turn a shared cell boundary into two partially covered pixels.
 const enum Metrics { SIZE = 144 }
-
-export function usesCellGlyphs(family: string): boolean {
-  return /^\s*["']?Kreative Square(?: SM)?["']?\s*(?:,|$)/i.test(family);
-}
 
 export class CellGlyphRasterizer {
   private _context?: CanvasRenderingContext2D;
@@ -18,8 +13,8 @@ export class CellGlyphRasterizer {
 
   constructor(private readonly _document: Document) {}
 
-  public draw(text: string, family: string, style: string, color: string | CanvasGradient | CanvasPattern): HTMLCanvasElement | undefined {
-    if (!text || text.length !== (text.codePointAt(0)! > 0xFFFF ? 2 : 1)) {
+  public draw(text: string, family: string, style: string, color: string | CanvasGradient | CanvasPattern, columns = 1): HTMLCanvasElement | undefined {
+    if (!text.trim() || columns < 1) {
       return undefined;
     }
     if (!this._context) {
@@ -31,31 +26,45 @@ export class CellGlyphRasterizer {
     if (!ctx) {
       return undefined;
     }
-    ctx.font = `${style} ${Metrics.SIZE}px ${family}`;
-    const m = ctx.measureText(text);
-    // Leave ordinary inset text, wide glyphs and overhangs to text layout.
-    if (Math.abs(m.width - Metrics.SIZE) > 0.01 ||
-        m.actualBoundingBoxLeft > 1 || m.actualBoundingBoxRight > Metrics.SIZE + 1 ||
-        m.actualBoundingBoxAscent > m.fontBoundingBoxAscent + 1 ||
-        m.actualBoundingBoxDescent > m.fontBoundingBoxDescent + 1 ||
-        (-m.actualBoundingBoxLeft > 1 && m.actualBoundingBoxRight < Metrics.SIZE - 1 &&
-         m.actualBoundingBoxAscent < m.fontBoundingBoxAscent - 1 && m.actualBoundingBoxDescent < m.fontBoundingBoxDescent - 1)) {
+    const font = `${style} ${Metrics.SIZE}px ${family}`;
+    ctx.font = font;
+    const cell = ctx.measureText('W');
+    const width = Math.round(cell.width * columns);
+    const ascent = cell.fontBoundingBoxAscent;
+    const descent = cell.fontBoundingBoxDescent;
+    const height = Math.round(ascent + descent);
+    const ink = ctx.measureText(text);
+    // Fonts can extend joining strokes slightly beyond the advance or line box.
+    // Clip that bleed to the shared grid while retaining larger text overhangs.
+    const bleed = Metrics.SIZE / 32;
+    if (!(width > 0 && height > 0) || Math.abs(ink.width - cell.width * columns) > 1 ||
+        ink.actualBoundingBoxLeft > bleed || ink.actualBoundingBoxRight > width + bleed ||
+        ink.actualBoundingBoxAscent > ascent + bleed || ink.actualBoundingBoxDescent > descent + bleed ||
+        (-ink.actualBoundingBoxLeft > 1 && ink.actualBoundingBoxRight < width - 1 &&
+         ink.actualBoundingBoxAscent < ascent - 1 && ink.actualBoundingBoxDescent < descent - 1)) {
       return undefined;
     }
-    ctx.clearRect(0, 0, Metrics.SIZE, Metrics.SIZE);
+    if (ctx.canvas.width !== width) {
+      ctx.canvas.width = width;
+    }
+    if (ctx.canvas.height !== height) {
+      ctx.canvas.height = height;
+    }
+    ctx.clearRect(0, 0, width, height);
+    ctx.font = font;
     ctx.fillStyle = color;
-    ctx.fillText(text, 0, m.fontBoundingBoxAscent);
+    ctx.fillText(text, 0, ascent);
     return ctx.canvas;
   }
 
-  public get(text: string, family: string, style: string, color: string): HTMLCanvasElement | undefined {
-    const key = JSON.stringify([text, family, style, color]);
+  public get(text: string, family: string, style: string, color: string, columns = 1): HTMLCanvasElement | undefined {
+    const key = JSON.stringify([text, family, style, color, columns]);
     if (!this._glyphs.has(key)) {
       // Bound the total bitmap memory when output contains many colors.
       if (this._glyphs.size >= 128) {
         this._glyphs.clear();
       }
-      const source = this.draw(text, family, style, color);
+      const source = this.draw(text, family, style, color, columns);
       let glyph: HTMLCanvasElement | undefined;
       if (source) {
         glyph = source.cloneNode(false) as HTMLCanvasElement;

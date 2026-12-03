@@ -3,7 +3,6 @@
  * @license MIT
  */
 
-import { usesCellGlyphs } from '../shared/CellGlyph';
 import { DomRendererRowFactory, RowCss } from './DomRendererRowFactory';
 import { WidthCache } from './WidthCache';
 import { INVERTED_DEFAULT_COLOR, RendererConstants } from '../shared/Constants';
@@ -140,8 +139,8 @@ export class DomRenderer extends Disposable implements IRenderer {
   private _updateDimensions(): void {
     const dpr = this._coreBrowserService.dpr;
     const options = this._optionsService.rawOptions;
-    const tileGrid = usesCellGlyphs(options.fontFamily) && options.lineHeight === 1 && options.letterSpacing === 0 &&
-      Math.abs(this._charSizeService.width - options.fontSize) < 0.02;
+    const tileGrid = options.lineHeight === 1 && options.letterSpacing === 0 &&
+      Math.abs(this._charSizeService.width - options.fontSize) < 0.02 && Math.abs(this._charSizeService.height - options.fontSize) <= 1;
     const charWidth = tileGrid ? options.fontSize : this._charSizeService.width;
     const charHeight = this._charSizeService.height;
     // Keep a square font's natural advance on both axes when no extra spacing was requested.
@@ -509,7 +508,7 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   private _handleOptionsChanged(): void {
     const options = this._optionsService.rawOptions;
-    if (this._glyphLayer && (!usesCellGlyphs(options.fontFamily) || options.lineHeight !== 1 || options.letterSpacing !== 0)) {
+    if (this._glyphLayer && (options.lineHeight !== 1 || options.letterSpacing !== 0)) {
       this._glyphLayer.canvas.remove();
       this._glyphLayer = undefined;
       this._rowFactory.clearGlyphCache();
@@ -679,9 +678,6 @@ export class DomRenderer extends Disposable implements IRenderer {
   }
 
   private _paintCellGlyphs(row: HTMLElement, y: number): void {
-    if (!this._glyphLayer && !usesCellGlyphs(this._optionsService.rawOptions.fontFamily)) {
-      return;
-    }
     const dpr = this._coreBrowserService.dpr;
     const width = this.dimensions.css.cell.width * dpr;
     const height = this.dimensions.css.cell.height * dpr;
@@ -723,10 +719,10 @@ export class DomRenderer extends Disposable implements IRenderer {
       if (css.visibility === 'hidden') {
         continue;
       }
-      const image = this._rowFactory.getCellGlyph(glyph.text, glyph.style, css.color);
+      const image = this._rowFactory.getCellGlyph(glyph.text, glyph.style, css.color, glyph.columns);
       if (image) {
         const left = Math.round(glyph.column * width);
-        const right = Math.round((glyph.column + 1) * width);
+        const right = Math.round((glyph.column + glyph.columns) * width);
         this._glyphLayer.drawImage(image, left, top, right - left, bottom - top);
         element.style.webkitTextFillColor = 'transparent';
       }

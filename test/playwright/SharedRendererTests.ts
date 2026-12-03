@@ -32,7 +32,8 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
     const terminal = ctx.value;
     const available = await terminal.page.evaluate(async () => {
       try {
-        await new FontFace('Square probe', 'local("Kreative Square")').load();
+        const face = await new FontFace('Square probe', 'local("Kreative Square")').load();
+        document.fonts.add(face);
         return true;
       } catch {
         return false;
@@ -46,10 +47,10 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
     }));
     try {
       await terminal.page.evaluate(() => {
-        (window as any).term.options.fontFamily = '"Kreative Square", monospace';
+        (window as any).term.options.fontFamily = '"Square probe", monospace';
         (window as any).term.options.theme = { foreground: '#ffffff', background: '#000000' };
       });
-      await terminal.proxy.write('\x1b[?25l\uf04c\uf04e\r\n\x1b[>61516;255;255;255+z\x1b[C\x1b[>61518;255;255;255+z');
+      await terminal.proxy.write('\x1b[?25l\uf04c\uf04e\r\n\x1b[>61516;255;255;255+z\x1b[C\x1b[>61518;255;255;255+z\r\n╔════╗\r\n║    ║\r\n║    ║\r\n╚════╝');
       for (const size of [13, 16, 14.4, 13]) {
         await terminal.page.evaluate(size => { (window as any).term.options.fontSize = size; }, size);
         await pollFor(terminal.page, async () => {
@@ -63,11 +64,35 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
               }
             }
           }
+          const pixel = (x: number, y: number): number => decoded.data[(Math.floor(y) * decoded.width + Math.floor(x)) * 4];
+          for (let y = Math.ceil(2 * height) + 1; y < 3 * height - 1; y++) {
+            const interior = Math.min(pixel(1.5 * width, y), pixel(2.5 * width, y));
+            for (let x = Math.round(2 * width) - 1; x <= Math.round(2 * width) + 1; x++) {
+              if (pixel(x, y) < interior - 8) {
+                return false;
+              }
+            }
+          }
+          for (let x = 1; x < width - 1; x++) {
+            const interior = Math.min(pixel(x, 3.5 * height), pixel(x, 4.5 * height));
+            for (let y = Math.round(4 * height) - 1; y <= Math.round(4 * height) + 1; y++) {
+              if (pixel(x, y) < interior - 8) {
+                return false;
+              }
+            }
+          }
           return true;
         }, true);
       }
     } finally {
-      await terminal.page.evaluate(options => { (window as any).term.options = options; }, original);
+      await terminal.page.evaluate(options => {
+        (window as any).term.options = options;
+        for (const face of document.fonts) {
+          if (face.family === 'Square probe') {
+            document.fonts.delete(face);
+          }
+        }
+      }, original);
     }
   });
 
@@ -176,7 +201,7 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
       await pollForCellColorFresh(terminal, 1, 1, [0, 255, 0, 255]);
       await pollForCellColorFresh(terminal, 2, 2, [255, 0, 0, 255]);
       if (!ctx.expectWebgl) {
-        strictEqual(await terminal.page.locator('.xterm-rows canvas').count(), 4);
+        strictEqual(await terminal.page.locator('.xterm-rows > div > span[aria-hidden="true"]').count(), 4);
       }
       await terminal.proxy.resize(8, 2);
       await pollForCellColorFresh(terminal, 8, 2, [255, 0, 0, 255]);

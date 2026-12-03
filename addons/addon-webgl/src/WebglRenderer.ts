@@ -3,7 +3,6 @@
  * @license MIT
  */
 
-import { usesCellGlyphs } from 'browser/renderer/shared/CellGlyph';
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
@@ -665,8 +664,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
     // Round both measured character dimensions to the nearest device pixel to avoid width and
     // height being biased in opposite directions.
     const options = this._optionsService.rawOptions;
-    const tileGrid = usesCellGlyphs(options.fontFamily) && options.lineHeight === 1 && options.letterSpacing === 0 &&
-      Math.abs(this._charSizeService.width - options.fontSize) < 0.02;
+    const tileGrid = options.lineHeight === 1 && options.letterSpacing === 0 &&
+      Math.abs(this._charSizeService.width - options.fontSize) < 0.02 && Math.abs(this._charSizeService.height - options.fontSize) <= 1;
     this.dimensions.device.char.width = Math.round((tileGrid ? options.fontSize : this._charSizeService.width) * this._devicePixelRatio);
     this.dimensions.device.char.height = tileGrid ? this.dimensions.device.char.width : Math.round(this._charSizeService.height * this._devicePixelRatio);
 
@@ -710,7 +709,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
   private _setCanvasDevicePixelDimensions(width: number, height: number): void {
     // Keep at least one backing pixel per atlas pixel when the compositor reports
     // a lower resolution than the terminal grid (for example during emulation).
-    if (usesCellGlyphs(this._optionsService.rawOptions.fontFamily)) {
+    if (this._devicePixelRatio > 1 && width === Math.round(this.dimensions.css.canvas.width) && height === Math.round(this.dimensions.css.canvas.height)) {
       width = Math.max(width, this.dimensions.device.canvas.width);
       height = Math.max(height, this.dimensions.device.canvas.height);
     }
