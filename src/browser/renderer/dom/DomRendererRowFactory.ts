@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import { CellGlyphRasterizer, usesCellGlyphs } from '../shared/CellGlyph';
 import { IColor } from '../../../common/Types';
 import { IBufferLine, ICellData, ICellOverlay } from '../../../common/buffer/Types';
 import { INVERTED_DEFAULT_COLOR } from '../shared/Constants';
@@ -36,6 +37,8 @@ export const enum RowCss {
 
 
 export class DomRendererRowFactory {
+  private readonly _cellGlyphs: CellGlyphRasterizer;
+  public readonly cellGlyphs = new WeakMap<HTMLElement, { column: number, text: string, style: string }>();
   private _workCell: CellData = new CellData();
 
   private _selectionStart: [number, number] | undefined;
@@ -52,7 +55,11 @@ export class DomRendererRowFactory {
     @ICoreService private readonly _coreService: ICoreService,
     @IDecorationService private readonly _decorationService: IDecorationService,
     @IThemeService private readonly _themeService: IThemeService
-  ) {}
+  ) {
+    this._cellGlyphs = new CellGlyphRasterizer(_document);
+  }
+
+  public clearGlyphCache(): void { this._cellGlyphs.clear(); }
 
   public handleSelectionChanged(start: [number, number] | undefined, end: [number, number] | undefined, columnSelectMode: boolean): void {
     this._selectionStart = start;
@@ -83,6 +90,8 @@ export class DomRendererRowFactory {
     if (rowInfo) {
       rowInfo.hasBlinkingCells = false;
     }
+    const options = this._optionsService.rawOptions;
+    const renderTiles = cellHeight > 0 && options.lineHeight === 1 && options.letterSpacing === 0 && usesCellGlyphs(options.fontFamily);
     const joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
     const colors = this._themeService.colors;
 
@@ -187,6 +196,12 @@ export class DomRendererRowFactory {
         chars = '\xa0';
       }
 
+      const glyphStyle = `${cell.isItalic() ? 'italic ' : ''}${cell.isBold() ? options.fontWeightBold : options.fontWeight}`;
+      const drawGlyph = renderTiles && width === 1 && !cell.isInvisible() && !isJoined &&
+        !(isCursorCell && !this._coreService.isCursorHidden) && !cell.isUnderline() && !cell.isOverline() &&
+        !cell.isStrikethrough() && !isLinkHover && cellDecoration === undefined &&
+        this._cellGlyphs.get(chars, options.fontFamily, glyphStyle, 'white');
+
       // lookup char render width and calc spacing
       spacing = width * cellWidth - widthCache.get(chars, cell.isBold(), cell.isItalic());
 
@@ -205,7 +220,7 @@ export class DomRendererRowFactory {
          * - cell is under the same single decoration as the span, or under none
          */
         if (
-          cellAmount
+          cellAmount && !drawGlyph
           && (
             (isInSelection && oldIsInSelection)
             || (!isInSelection && !oldIsInSelection && cell.bg === oldBg)
@@ -487,7 +502,11 @@ export class DomRendererRowFactory {
       }
 
       // exclude conditions for cell merging - never merge these
-      if (!isCursorCell && !isJoined && cellDecoration !== null && isValidJoinRange) {
+      if (drawGlyph) {
+        charElement.textContent = text;
+        charElement.style.width = `${cellWidth}px`;
+        this.cellGlyphs.set(charElement, { column: x, text, style: glyphStyle });
+      } else if (!isCursorCell && !isJoined && cellDecoration !== null && isValidJoinRange) {
         cellAmount++;
       } else {
         charElement.textContent = text;
@@ -514,7 +533,14 @@ export class DomRendererRowFactory {
         const element = this._createOverlayElement(column, cellWidth);
         element.style.color = channels.toCss(overlay.rgb >> 16, overlay.rgb >> 8 & 255, overlay.rgb & 255);
         element.style.overflow = 'hidden';
-        element.appendChild(this._createOverlayGlyph(overlay, cellWidth, cellHeight));
+        const text = String.fromCodePoint(overlay.codePoint);
+        const style = String(options.fontWeight);
+        if (renderTiles && !(isCursorRow && column === cursorX && !this._coreService.isCursorHidden) &&
+            this._cellGlyphs.get(text, options.fontFamily, style, 'white')) {
+          this.cellGlyphs.set(element, { column, text, style });
+        } else {
+          element.appendChild(this._createOverlayGlyph(overlay, cellWidth, cellHeight));
+        }
         elements.push(element);
       }
       if (cursorStroke) {
@@ -523,6 +549,10 @@ export class DomRendererRowFactory {
     }
 
     return elements;
+  }
+
+  public getCellGlyph(text: string, style: string, color: string): HTMLCanvasElement | undefined {
+    return this._cellGlyphs.get(text, this._optionsService.rawOptions.fontFamily, style, color);
   }
 
   private _createOverlayElement(column: number, cellWidth: number): HTMLSpanElement {

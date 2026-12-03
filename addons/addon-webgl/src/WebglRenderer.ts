@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import { usesCellGlyphs } from 'browser/renderer/shared/CellGlyph';
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
@@ -663,8 +664,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
 
     // Round both measured character dimensions to the nearest device pixel to avoid width and
     // height being biased in opposite directions.
-    this.dimensions.device.char.width = Math.round(this._charSizeService.width * this._devicePixelRatio);
-    this.dimensions.device.char.height = Math.round(this._charSizeService.height * this._devicePixelRatio);
+    const options = this._optionsService.rawOptions;
+    const tileGrid = usesCellGlyphs(options.fontFamily) && options.lineHeight === 1 && options.letterSpacing === 0 &&
+      Math.abs(this._charSizeService.width - options.fontSize) < 0.02;
+    this.dimensions.device.char.width = Math.round((tileGrid ? options.fontSize : this._charSizeService.width) * this._devicePixelRatio);
+    this.dimensions.device.char.height = tileGrid ? this.dimensions.device.char.width : Math.round(this._charSizeService.height * this._devicePixelRatio);
 
     // Calculate the device cell height, if lineHeight is _not_ 1, the resulting value will be
     // floored since lineHeight can never be lower then 1, this guarentees the device cell height
@@ -692,8 +696,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
     // `window.devicePixelRatio` ends up being something like `1.100000023841858` for example, when
     // it's actually 1.1. Ceiling may cause blurriness as the backing canvas image is 1 pixel too
     // large for the canvas element size.
-    this.dimensions.css.canvas.height = Math.round(this.dimensions.device.canvas.height / this._devicePixelRatio);
-    this.dimensions.css.canvas.width = Math.round(this.dimensions.device.canvas.width / this._devicePixelRatio);
+    this.dimensions.css.canvas.height = tileGrid ? this.dimensions.device.canvas.height / this._devicePixelRatio : Math.round(this.dimensions.device.canvas.height / this._devicePixelRatio);
+    this.dimensions.css.canvas.width = tileGrid ? this.dimensions.device.canvas.width / this._devicePixelRatio : Math.round(this.dimensions.device.canvas.width / this._devicePixelRatio);
 
     // Get the CSS dimensions of an individual cell. This needs to be derived from the calculated
     // device pixel canvas value above. CharMeasure.width/height by itself is insufficient when the
@@ -704,6 +708,12 @@ export class WebglRenderer extends Disposable implements IRenderer {
   }
 
   private _setCanvasDevicePixelDimensions(width: number, height: number): void {
+    // Keep at least one backing pixel per atlas pixel when the compositor reports
+    // a lower resolution than the terminal grid (for example during emulation).
+    if (usesCellGlyphs(this._optionsService.rawOptions.fontFamily)) {
+      width = Math.max(width, this.dimensions.device.canvas.width);
+      height = Math.max(height, this.dimensions.device.canvas.height);
+    }
     if (this._canvas.width === width && this._canvas.height === height) {
       return;
     }

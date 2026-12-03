@@ -28,6 +28,49 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
     frameDetails = undefined;
   });
 
+  test('joins Kreative Square tiles after live font size changes', async () => {
+    const terminal = ctx.value;
+    const available = await terminal.page.evaluate(async () => {
+      try {
+        await new FontFace('Square probe', 'local("Kreative Square")').load();
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    test.skip(!available, 'Requires the local Kreative Square font');
+    const original = await terminal.page.evaluate(() => ({
+      fontFamily: (window as any).term.options.fontFamily,
+      fontSize: (window as any).term.options.fontSize,
+      theme: (window as any).term.options.theme
+    }));
+    try {
+      await terminal.page.evaluate(() => {
+        (window as any).term.options.fontFamily = '"Kreative Square", monospace';
+        (window as any).term.options.theme = { foreground: '#ffffff', background: '#000000' };
+      });
+      await terminal.proxy.write('\x1b[?25l\uf04c\uf04e\r\n\x1b[>61516;255;255;255+z\x1b[C\x1b[>61518;255;255;255+z');
+      for (const size of [13, 16, 14.4, 13]) {
+        await terminal.page.evaluate(size => { (window as any).term.options.fontSize = size; }, size);
+        await pollFor(terminal.page, async () => {
+          const { decoded, cols, rows } = await getFrameDetails(terminal);
+          const width = decoded.width / cols;
+          const height = decoded.height / rows;
+          for (let y = 2; y < height * 2 - 2; y++) {
+            for (let x = Math.ceil(width * 0.85); x < width * 1.15; x++) {
+              if (decoded.data[(y * decoded.width + x) * 4] < 245) {
+                return false;
+              }
+            }
+          }
+          return true;
+        }, true);
+      }
+    } finally {
+      await terminal.page.evaluate(options => { (window as any).term.options = options; }, original);
+    }
+  });
+
   test('composites cell glyph overlays and restores the cell after clear', async () => {
     const terminal = ctx.value;
     if (ctx.expectWebgl) {

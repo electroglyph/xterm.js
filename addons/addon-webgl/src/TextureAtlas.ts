@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import { CellGlyphRasterizer, usesCellGlyphs } from 'browser/renderer/shared/CellGlyph';
 import { IColorContrastCache } from 'browser/Types';
 import { cacheKeyBg } from './CharAtlasUtils';
 import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
@@ -56,6 +57,7 @@ interface ICharAtlasActiveRow {
 let $glyph = undefined;
 
 export class TextureAtlas implements ITextureAtlas {
+  private readonly _cellGlyphs?: CellGlyphRasterizer;
   private _didWarmUp: boolean = false;
   private _warmUpQueue: InstanceType<typeof IdleTaskQueue> | undefined;
 
@@ -96,6 +98,9 @@ export class TextureAtlas implements ITextureAtlas {
     private readonly _unicodeService: IUnicodeService,
     private readonly _logService: ILogService
   ) {
+    if (_config.lineHeight === 1 && _config.letterSpacing === 0 && usesCellGlyphs(_config.fontFamily)) {
+      this._cellGlyphs = new CellGlyphRasterizer(_document);
+    }
     this._createNewPage();
     this._tmpCanvas = createCanvas(
       _document,
@@ -513,7 +518,12 @@ export class TextureAtlas implements ITextureAtlas {
       config.fontSize, config.devicePixelRatio, this._logService
     );
     if (!customGlyph) {
-      ctx.fillText(chars, left, top + config.deviceCharHeight);
+      const tile = this._cellGlyphs?.draw(chars, config.fontFamily, String(config.fontWeight), '#fff');
+      if (tile) {
+        ctx.drawImage(tile, 0, 0, width, height);
+      } else {
+        ctx.fillText(chars, left, top + config.deviceCharHeight);
+      }
     }
     ctx.restore();
     ctx.globalCompositeOperation = 'source-in';
@@ -803,7 +813,12 @@ export class TextureAtlas implements ITextureAtlas {
 
     // Draw the character
     if (!customGlyph) {
-      this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight);
+      const tile = this._cellGlyphs?.draw(chars, this._config.fontFamily, fontStyle + fontWeight, this._tmpCtx.fillStyle);
+      if (tile) {
+        this._tmpCtx.drawImage(tile, padding, padding, this._config.deviceCellWidth, this._config.deviceCellHeight);
+      } else {
+        this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight);
+      }
     }
 
     // If this character is underscore and beyond the cell bounds, shift it up until it is visible

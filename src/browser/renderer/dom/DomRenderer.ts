@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import { usesCellGlyphs } from '../shared/CellGlyph';
 import { DomRendererRowFactory, RowCss } from './DomRendererRowFactory';
 import { WidthCache } from './WidthCache';
 import { INVERTED_DEFAULT_COLOR, RendererConstants } from '../shared/Constants';
@@ -42,6 +43,7 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   private _themeStyleElement!: HTMLStyleElement;
   private _dimensionsStyleElement!: HTMLStyleElement;
+  private _glyphLayer?: CanvasRenderingContext2D;
   private _rowContainer: HTMLElement;
   private _rowElements: HTMLElement[] = [];
   private _selectionContainer: HTMLElement;
@@ -137,11 +139,14 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   private _updateDimensions(): void {
     const dpr = this._coreBrowserService.dpr;
-    const charWidth = this._charSizeService.width;
+    const options = this._optionsService.rawOptions;
+    const tileGrid = usesCellGlyphs(options.fontFamily) && options.lineHeight === 1 && options.letterSpacing === 0 &&
+      Math.abs(this._charSizeService.width - options.fontSize) < 0.02;
+    const charWidth = tileGrid ? options.fontSize : this._charSizeService.width;
     const charHeight = this._charSizeService.height;
     // Keep a square font's natural advance on both axes when no extra spacing was requested.
     // Rounding only the height makes its cell taller at fractional device pixel ratios.
-    const squareCells = charWidth > 0 && charWidth === charHeight &&
+    const squareCells = charWidth > 0 && (tileGrid || charWidth === charHeight) &&
       this._optionsService.rawOptions.lineHeight === 1 && this._optionsService.rawOptions.letterSpacing === 0;
     this.dimensions.device.char.width = charWidth * dpr;
     this.dimensions.device.char.height = squareCells ? this.dimensions.device.char.width : Math.ceil(charHeight * dpr);
@@ -154,7 +159,7 @@ export class DomRenderer extends Disposable implements IRenderer {
     this.dimensions.device.canvas.width = this.dimensions.device.cell.width * this._bufferService.cols;
     this.dimensions.device.canvas.height = this.dimensions.device.cell.height * this._bufferService.rows;
     this.dimensions.css.canvas.width = squareCells ? charWidth * this._bufferService.cols : Math.round(this.dimensions.device.canvas.width / dpr);
-    this.dimensions.css.canvas.height = squareCells ? charHeight * this._bufferService.rows : Math.round(this.dimensions.device.canvas.height / dpr);
+    this.dimensions.css.canvas.height = squareCells ? charWidth * this._bufferService.rows : Math.round(this.dimensions.device.canvas.height / dpr);
     this.dimensions.css.cell.width = this.dimensions.css.canvas.width / this._bufferService.cols;
     this.dimensions.css.cell.height = this.dimensions.css.canvas.height / this._bufferService.rows;
 
@@ -340,6 +345,7 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   public handleDevicePixelRatioChange(): void {
     this._updateDimensions();
+    this._rowFactory.clearGlyphCache();
     this._widthCache.clear();
     this._setDefaultSpacing();
   }
@@ -370,6 +376,7 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   public handleCharSizeChanged(): void {
     this._updateDimensions();
+    this._rowFactory.clearGlyphCache();
     this._widthCache.clear();
     this._setDefaultSpacing();
   }
@@ -501,6 +508,12 @@ export class DomRenderer extends Disposable implements IRenderer {
   }
 
   private _handleOptionsChanged(): void {
+    const options = this._optionsService.rawOptions;
+    if (this._glyphLayer && (!usesCellGlyphs(options.fontFamily) || options.lineHeight !== 1 || options.letterSpacing !== 0)) {
+      this._glyphLayer.canvas.remove();
+      this._glyphLayer = undefined;
+      this._rowFactory.clearGlyphCache();
+    }
     // Force a refresh
     this._updateDimensions();
     // Refresh CSS
@@ -527,6 +540,7 @@ export class DomRenderer extends Disposable implements IRenderer {
        */
       e.replaceChildren();
     }
+    this._glyphLayer?.clearRect(0, 0, this._glyphLayer.canvas.width, this._glyphLayer.canvas.height);
     if (this._rowHasBlinkingCellsCount > 0) {
       this._rowHasBlinkingCells.fill(false);
       this._rowHasBlinkingCellsCount = 0;
@@ -552,6 +566,7 @@ export class DomRenderer extends Disposable implements IRenderer {
       const lineData = buffer.lines.get(row);
       if (!lineData) {
         rowElement.replaceChildren();
+        this._paintCellGlyphs(rowElement, y);
         this._setRowBlinkState(y, false);
         continue;
       }
@@ -574,6 +589,7 @@ export class DomRenderer extends Disposable implements IRenderer {
           this._bufferService.cols
         )
       );
+      this._paintCellGlyphs(rowElement, y);
       this._setRowBlinkState(y, rowInfo.hasBlinkingCells);
     }
     this._updateTextBlinkState();
@@ -633,6 +649,7 @@ export class DomRenderer extends Disposable implements IRenderer {
       const bufferline = buffer.lines.get(row);
       if (!bufferline) {
         rowElement.replaceChildren();
+        this._paintCellGlyphs(rowElement, i);
         this._setRowBlinkState(i, false);
         continue;
       }
@@ -655,9 +672,65 @@ export class DomRenderer extends Disposable implements IRenderer {
           this._bufferService.cols
         )
       );
+      this._paintCellGlyphs(rowElement, i);
       this._setRowBlinkState(i, rowInfo.hasBlinkingCells);
     }
     this._updateTextBlinkState();
+  }
+
+  private _paintCellGlyphs(row: HTMLElement, y: number): void {
+    if (!this._glyphLayer && !usesCellGlyphs(this._optionsService.rawOptions.fontFamily)) {
+      return;
+    }
+    const dpr = this._coreBrowserService.dpr;
+    const width = this.dimensions.css.cell.width * dpr;
+    const height = this.dimensions.css.cell.height * dpr;
+    // Round shared boundaries once in backing pixels. Independently composited DOM
+    // images can expose the background even when their CSS rectangles abut.
+    const top = Math.round(y * height);
+    const bottom = Math.round((y + 1) * height);
+    const canvasWidth = Math.round(width * this._bufferService.cols);
+    const canvasHeight = Math.round(height * this._bufferService.rows);
+    if (this._glyphLayer) {
+      const canvas = this._glyphLayer.canvas;
+      if (canvas.width !== canvasWidth) {
+        canvas.width = canvasWidth;
+      }
+      if (canvas.height !== canvasHeight) {
+        canvas.height = canvasHeight;
+      }
+      this._glyphLayer.clearRect(0, top, canvasWidth, bottom - top);
+    }
+    for (const el of row.children) {
+      const element = el as HTMLElement;
+      const glyph = this._rowFactory.cellGlyphs.get(element);
+      if (!glyph) {
+        continue;
+      }
+      if (!this._glyphLayer) {
+        const canvas = this._document.createElement('canvas');
+        canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1';
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
+        this._glyphLayer = canvas.getContext('2d') ?? undefined;
+        if (!this._glyphLayer) {
+          return;
+        }
+        this._rowContainer.appendChild(canvas);
+      }
+      const css = this._coreBrowserService.window.getComputedStyle(element);
+      if (css.visibility === 'hidden') {
+        continue;
+      }
+      const image = this._rowFactory.getCellGlyph(glyph.text, glyph.style, css.color);
+      if (image) {
+        const left = Math.round(glyph.column * width);
+        const right = Math.round((glyph.column + 1) * width);
+        this._glyphLayer.drawImage(image, left, top, right - left, bottom - top);
+        element.style.webkitTextFillColor = 'transparent';
+      }
+    }
   }
 
   private _setRowBlinkState(row: number, hasBlinkingCells: boolean): void {
