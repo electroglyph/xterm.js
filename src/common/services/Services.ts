@@ -218,6 +218,7 @@ export interface ITerminalOptions {
   fontSize?: number;
   fontFamily?: string;
   fontKerning?: boolean;
+  squareCells?: boolean;
   fontWeight?: FontWeight;
   fontWeightBold?: FontWeight;
   ignoreBracketedPasteMode?: boolean;

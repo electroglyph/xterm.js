@@ -109,6 +109,7 @@ export class RenderService extends Disposable implements IRenderService {
       'lineHeight',
       'fontFamily',
       'fontKerning',
+      'squareCells',
       'fontSize',
       'fontWeight',
       'fontWeightBold',

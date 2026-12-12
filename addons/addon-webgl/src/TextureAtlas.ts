@@ -100,7 +100,7 @@ export class TextureAtlas implements ITextureAtlas {
     private readonly _logService: ILogService
   ) {
     if (_config.lineHeight === 1 && _config.letterSpacing === 0) {
-      this._cellGlyphs = new CellGlyphRasterizer(_document);
+      this._cellGlyphs = new CellGlyphRasterizer(_document, _config);
     }
     this._createNewPage();
     this._tmpCanvas = createCanvas(

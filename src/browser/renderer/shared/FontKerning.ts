@@ -20,7 +20,7 @@ export class FontKerning {
   public getRanges(line: IBufferLine, row: number, options: Required<ITerminalOptions>, cellWidth: number, dpr: number = 1): [number, number][] {
     const ranges: [number, number][] = [];
     const ctx = this._ctx ??= this._document.createElement('canvas').getContext('2d') ?? undefined;
-    if (!ctx || !('fontKerning' in ctx) || options.letterSpacing !== 0) {
+    if (options.squareCells || !ctx || !('fontKerning' in ctx) || options.letterSpacing !== 0) {
       return ranges;
     }
 

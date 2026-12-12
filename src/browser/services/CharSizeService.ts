@@ -31,11 +31,12 @@ export class CharSizeService extends Disposable implements ICharSizeService {
     } catch {
       this._measureStrategy = this._register(new DomMeasureStrategy(document, parentElement, this._optionsService));
     }
-    this._register(this._optionsService.onMultipleOptionChange(['fontFamily', 'fontSize'], () => this.measure()));
+    this._register(this._optionsService.onMultipleOptionChange(['fontFamily', 'fontSize', 'squareCells'], () => this.measure()));
   }
 
   public measure(): void {
-    const result = this._measureStrategy.measure();
+    const { squareCells, fontSize } = this._optionsService.rawOptions;
+    const result = squareCells ? { width: fontSize, height: fontSize } : this._measureStrategy.measure();
     if (result.width !== this.width || result.height !== this.height) {
       this.width = result.width;
       this.height = result.height;

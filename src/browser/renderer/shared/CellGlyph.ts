@@ -11,7 +11,10 @@ export class CellGlyphRasterizer {
   private _context?: CanvasRenderingContext2D;
   private readonly _glyphs = new Map<string, HTMLCanvasElement | undefined>();
 
-  constructor(private readonly _document: Document) {}
+  constructor(
+    private readonly _document: Document,
+    private readonly _options: { readonly squareCells: boolean }
+  ) {}
 
   public draw(text: string, family: string, style: string, color: string | CanvasGradient | CanvasPattern, columns = 1): HTMLCanvasElement | undefined {
     if (!text.trim() || columns < 1) {
@@ -28,19 +31,23 @@ export class CellGlyphRasterizer {
     }
     const font = `${style} ${Metrics.SIZE}px ${family}`;
     ctx.font = font;
-    const cell = ctx.measureText('W');
-    const width = Math.round(cell.width * columns);
+    // Square cells use the em box even when ASCII advances are narrower.
+    const square = this._options.squareCells;
+    const cell = ctx.measureText(square ? '█' : 'W');
+    const advance = square ? Metrics.SIZE : cell.width;
+    const width = Math.round(advance * columns);
     const ascent = cell.fontBoundingBoxAscent;
     const descent = cell.fontBoundingBoxDescent;
-    const height = Math.round(ascent + descent);
+    const height = square ? Metrics.SIZE : Math.round(ascent + descent);
     const ink = ctx.measureText(text);
     // Fonts can extend joining strokes slightly beyond the advance or line box.
     // Clip that bleed to the shared grid while retaining larger text overhangs.
     const bleed = Metrics.SIZE / 32;
-    if (!(width > 0 && height > 0) || Math.abs(ink.width - cell.width * columns) > 1 ||
-        ink.actualBoundingBoxLeft > bleed || ink.actualBoundingBoxRight > width + bleed ||
+    const offset = square ? (width - ink.width) / 2 : 0;
+    if (!(width > 0 && height > 0) || (!square && Math.abs(ink.width - advance * columns) > 1) ||
+        ink.actualBoundingBoxLeft - offset > bleed || ink.actualBoundingBoxRight + offset > width + bleed ||
         ink.actualBoundingBoxAscent > ascent + bleed || ink.actualBoundingBoxDescent > descent + bleed ||
-        (-ink.actualBoundingBoxLeft > 1 && ink.actualBoundingBoxRight < width - 1 &&
+        (!square && -ink.actualBoundingBoxLeft > 1 && ink.actualBoundingBoxRight < width - 1 &&
          ink.actualBoundingBoxAscent < ascent - 1 && ink.actualBoundingBoxDescent < descent - 1)) {
       return undefined;
     }
@@ -53,12 +60,12 @@ export class CellGlyphRasterizer {
     ctx.clearRect(0, 0, width, height);
     ctx.font = font;
     ctx.fillStyle = color;
-    ctx.fillText(text, 0, ascent);
+    ctx.fillText(text, offset, ascent);
     return ctx.canvas;
   }
 
   public get(text: string, family: string, style: string, color: string, columns = 1): HTMLCanvasElement | undefined {
-    const key = JSON.stringify([text, family, style, color, columns]);
+    const key = JSON.stringify([text, family, style, color, columns, this._options.squareCells]);
     if (!this._glyphs.has(key)) {
       // Bound the total bitmap memory when output contains many colors.
       if (this._glyphs.size >= 128) {

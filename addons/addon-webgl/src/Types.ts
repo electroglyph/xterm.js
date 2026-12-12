@@ -38,6 +38,7 @@ export interface IWebGLVertexArrayObject {
 
 export interface ICharAtlasConfig {
   customGlyphs: boolean;
+  squareCells: boolean;
   devicePixelRatio: number;
   deviceMaxTextureSize: number;
   letterSpacing: number;

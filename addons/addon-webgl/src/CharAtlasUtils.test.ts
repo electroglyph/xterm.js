@@ -39,6 +39,7 @@ function createTestConfig(overrides: Partial<ICharAtlasConfig> = {}): ICharAtlas
   };
   return {
     customGlyphs: true,
+    squareCells: false,
     devicePixelRatio: 1,
     deviceMaxTextureSize: 4096,
     letterSpacing: 0,
@@ -61,6 +62,10 @@ function createTestConfig(overrides: Partial<ICharAtlasConfig> = {}): ICharAtlas
 
 describe('CharAtlasUtils', () => {
   describe('configEquals', () => {
+    it('keeps square and measured glyphs in separate atlases', () => {
+      assert.ok(!configEquals(createTestConfig(), createTestConfig({ squareCells: true })));
+    });
+
     it('should return true for identical configs', () => {
       const a = createTestConfig();
       const b = createTestConfig();

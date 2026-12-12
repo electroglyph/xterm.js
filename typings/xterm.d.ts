@@ -130,6 +130,13 @@ declare module '@xterm/xterm' {
     fontKerning?: boolean;
 
     /**
+     * Use one em for both cell dimensions before applying letterSpacing and
+     * lineHeight. Useful for tile maps in fonts with narrower text glyphs.
+     * Defaults to false.
+     */
+    squareCells?: boolean;
+
+    /**
      * The font weight used to render non-bold text.
      */
     fontWeight?: FontWeight;

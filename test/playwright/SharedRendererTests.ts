@@ -28,6 +28,22 @@ export function injectSharedRendererTests(ctx: ISharedRendererTestContext): void
     frameDetails = undefined;
   });
 
+  test('switches between square tiles and compact text without replacing the font', async () => {
+    const sizes = await ctx.value.page.evaluate(() => {
+      const terminal = (window as any).term;
+      const cell = () => terminal._core._renderService.dimensions.css.cell;
+      const original = cell().width;
+      terminal.options.squareCells = true;
+      const tile = { ...cell() };
+      terminal.options.squareCells = false;
+      return { original, tile, size: terminal.options.fontSize, restored: cell().width };
+    });
+    strictEqual(sizes.tile.width, sizes.size);
+    strictEqual(sizes.tile.height, sizes.size);
+    strictEqual(sizes.original < sizes.tile.width, true);
+    strictEqual(sizes.restored, sizes.original);
+  });
+
   test('joins Kreative Square tiles after live font size changes', async () => {
     const terminal = ctx.value;
     const available = await terminal.page.evaluate(async () => {

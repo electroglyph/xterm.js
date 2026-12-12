@@ -59,7 +59,7 @@ export class DomRendererRowFactory {
     @IThemeService private readonly _themeService: IThemeService
   ) {
     this._kerning = new FontKerning(_document, _decorationService);
-    this._cellGlyphs = new CellGlyphRasterizer(_document);
+    this._cellGlyphs = new CellGlyphRasterizer(_document, _optionsService.rawOptions);
   }
 
   public clearGlyphCache(): void { this._cellGlyphs.clear(); }
