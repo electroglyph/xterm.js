@@ -814,11 +814,11 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.stroke();
     }
 
-    // Keep the original columns even when the word uses less ink.
+    // Keep the original columns even when the label uses less ink.
     if (kern) {
       this._tmpCtx.fontKerning = 'normal';
-      this._tmpCtx.textAlign = 'center';
-      this._tmpCtx.fillText(chars, padding + this._config.deviceCellWidth * chWidth / 2, padding + this._config.deviceCharHeight);
+      this._tmpCtx.textAlign = 'left';
+      this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight);
     } else if (!customGlyph) {
       const tile = this._cellGlyphs?.draw(chars, this._config.fontFamily, fontStyle + fontWeight, this._tmpCtx.fillStyle, chWidth);
       if (tile) {

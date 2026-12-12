@@ -7,7 +7,7 @@ import { CellData } from '../../../common/buffer/CellData';
 import type { IBufferLine } from '../../../common/buffer/Types';
 import type { IDecorationService, ITerminalOptions } from '../../../common/services/Services';
 
-/** Find words the browser can kern within their original terminal columns. */
+/** Find text runs the browser can kern within their original terminal columns. */
 export class FontKerning {
   private readonly _cell = new CellData();
   private _ctx?: CanvasRenderingContext2D;
@@ -35,12 +35,25 @@ export class FontKerning {
         x++;
         continue;
       }
-      // Stop at whitespace, artwork, wide cells and grapheme clusters. Keep
-      // runs short so the texture atlas never has to cache an entire line.
-      while (x < end && x - start < 16 && line.getFg(x) === fg && line.getBg(x) === bg &&
-        line.getWidth(x) === 1 && !line.isCombined(x) && !line.overlays?.has(x) &&
-        /^[!-~\p{L}\p{N}\p{P}]$/u.test(line.getString(x))) {
+      // Keep a single word space inside a label. Padding, standalone
+      // separators (such as " = ") and artwork retain their own columns.
+      const limit = Math.min(end, start + (options.squareCells ? 64 : 16));
+      while (x < limit && line.getFg(x) === fg && line.getBg(x) === bg &&
+        line.getWidth(x) === 1 && !line.isCombined(x) && !line.overlays?.has(x)) {
+        const char = line.getString(x);
+        if (char === ' ') {
+          if (x === start || x + 1 >= limit || !/^[\p{L}\p{N}]$/u.test(line.getString(x - 1)) ||
+              !/^[\p{L}\p{N}]$/u.test(line.getString(x + 1))) {
+            break;
+          }
+        } else if (!/^[!-~\p{L}\p{N}\p{P}]$/u.test(char)) {
+          break;
+        }
         x++;
+      }
+      // The next word can start with a different style or an overlay.
+      if (x > start && line.getString(x - 1) === ' ') {
+        x--;
       }
       if (x - start < 2) {
         if (x === start) {
@@ -61,9 +74,9 @@ export class FontKerning {
       const metrics = ctx.measureText(text);
       const spare = cellWidth * (x - start) - metrics.width;
       // Square tiles intentionally reserve more space than the text needs.
-      // Both renderers center the word without moving the following column.
+      // The run starts at its first column and must fit before the next one.
       if (metrics.width === unkerned || spare < 0 || (!options.squareCells && spare >= cellWidth) ||
-          metrics.actualBoundingBoxLeft > spare / 2 || metrics.actualBoundingBoxRight > metrics.width + spare / 2) {
+          metrics.actualBoundingBoxLeft > 0 || metrics.actualBoundingBoxRight > cellWidth * (x - start)) {
         continue;
       }
       let decorated = false;

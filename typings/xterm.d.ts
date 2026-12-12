@@ -123,8 +123,9 @@ declare module '@xterm/xterm' {
     fontFamily?: string;
 
     /**
-     * Apply native font kerning within short words that fit their original
-     * cells. Requires zero letter spacing and canvas fontKerning support.
+     * Apply native font kerning to left-aligned text within its original cells.
+     * Single spaces between letters or digits stay in the same run.
+     * Requires zero letter spacing and canvas fontKerning support.
      * Defaults to false.
      */
     fontKerning?: boolean;

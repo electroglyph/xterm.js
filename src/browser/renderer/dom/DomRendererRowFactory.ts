@@ -522,7 +522,7 @@ export class DomRendererRowFactory {
       if (kern && isJoined) {
         charElement.style.width = `${width * cellWidth}px`;
         charElement.style.fontKerning = 'normal';
-        charElement.style.textAlign = 'center';
+        charElement.style.textAlign = 'left';
         charElement.style.letterSpacing = 'normal';
       } else if (spacing !== this.defaultSpacing) {
         charElement.style.letterSpacing = `${spacing}px`;
