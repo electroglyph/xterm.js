@@ -294,7 +294,7 @@ export class GlyphRenderer extends Disposable {
     }
 
     // Get the glyph
-    if (chars && chars.length > 1) {
+    if (kern || (chars && chars.length > 1)) {
       $glyph = this._atlas.getRasterizedGlyphCombinedChar(chars, kern, bg, fg, ext, false, this._terminal.element);
     } else {
       $glyph = this._atlas.getRasterizedGlyph(code, bg, fg, ext, false, this._terminal.element);
@@ -337,7 +337,12 @@ export class GlyphRenderer extends Disposable {
 
     // Reduce scale horizontally for wide glyphs printed in cells that would overlap with the
     // following cell (ie. the width is not 2).
-    if (this._optionsService.rawOptions.rescaleOverlappingGlyphs) {
+    if (kern) {
+      // A partial selection or overwrite can split a run inside a kerned pair.
+      const available = Math.max(0, width * this._dimensions.device.cell.width - array[$i]);
+      array[$i + 2] = Math.min(array[$i + 2], available / this._dimensions.device.canvas.width);
+      array[$i + 7] = Math.min(array[$i + 7], available / this._atlas.pages[$glyph.texturePage].canvas.width);
+    } else if (this._optionsService.rawOptions.rescaleOverlappingGlyphs) {
       if (allowRescaling(code, width, $glyph.size.x, this._dimensions.device.cell.width, this._dimensions.device.char.left - $glyph.offset.x)) {
         array[$i + 2] = (this._dimensions.device.cell.width - 1) / this._dimensions.device.canvas.width; // - 1 to improve readability
         array[$i] = Math.min(Math.max(array[$i], 0), 1);

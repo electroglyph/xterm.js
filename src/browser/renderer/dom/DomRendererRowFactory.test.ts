@@ -6,7 +6,7 @@
 import jsdom = require('jsdom');
 import { assert } from 'chai';
 import { DomRendererRowFactory } from './DomRendererRowFactory';
-import { DEFAULT_ATTR, FgFlags, BgFlags, Attributes, UnderlineStyle } from '../../../common/buffer/Constants';
+import { Content, DEFAULT_ATTR, FgFlags, BgFlags, Attributes, UnderlineStyle } from '../../../common/buffer/Constants';
 import { BufferLine, DEFAULT_ATTR_DATA } from '../../../common/buffer/BufferLine';
 import { IBufferLine } from '../../../common/buffer/Types';
 import { CellData } from '../../../common/buffer/CellData';
@@ -38,6 +38,22 @@ describe('DomRendererRowFactory', () => {
   });
 
   describe('createRow', () => {
+    it('joins compact cells at their allocated width and splits at a selection boundary', () => {
+      for (const [i, text] of ['to', 'wn'].entries()) {
+        const cell = createCellData(DEFAULT_ATTR, text, 1);
+        cell.content = Content.IS_COMBINED_MASK | (1 << Content.WIDTH_SHIFT) | (Content.COMPACT_BASE + i);
+        cell.combinedData = text;
+        lineData.setCell(i, cell);
+      }
+      const render = () => rowFactory.createRow(lineData, 0, false, undefined, undefined, 0, false, true, 10, widthCache, -1, -1);
+      const spans = render();
+      assert.lengthOf(spans, 1);
+      assert.equal(spans[0].textContent, 'town');
+      assert.equal(spans[0].style.width, '20px');
+      rowFactory.handleSelectionChanged([0, 0], [1, 0], false);
+      assert.deepEqual(render().map(span => span.textContent), ['to', 'wn']);
+    });
+
     it('should not create anything for an empty row', () => {
       const spans = rowFactory.createRow(lineData, 0, false, undefined, undefined, 0, false, true, 5, widthCache, -1, -1);
       assert.equal(extractHtml(spans),

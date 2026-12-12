@@ -1002,6 +1002,15 @@ declare module '@xterm/xterm' {
     readonly dimensions: IRenderDimensions | undefined;
 
     /**
+     * Measure a regular-weight printable ASCII label in the current font and
+     * encode it as a compact terminal write (DCS > columns + t text ST).
+     * Returns undefined when kerning is disabled, measurement is unavailable,
+     * or the label cannot save columns. Write the sequence on one row with
+     * at least `columns` cells remaining. Selection works in cell units.
+     */
+    compactText(text: string): { columns: number, sequence: string } | undefined;
+
+    /**
      * Gets or sets the terminal options. This supports setting multiple
      * options.
      *

@@ -4,7 +4,8 @@
  */
 
 import { CellData } from '../../../common/buffer/CellData';
-import type { IBufferLine } from '../../../common/buffer/Types';
+import { Content } from '../../../common/buffer/Constants';
+import type { IBufferLine, ICellData } from '../../../common/buffer/Types';
 import type { IDecorationService, ITerminalOptions } from '../../../common/services/Services';
 
 /** Find text runs the browser can kern within their original terminal columns. */
@@ -16,6 +17,27 @@ export class FontKerning {
     private readonly _document: Document,
     private readonly _decorations: IDecorationService
   ) {}
+
+  public compactEnd(line: IBufferLine, start: number, first: ICellData, cursor: number, selected: (column: number) => boolean): number {
+    const offset = (first.content & Content.CODEPOINT_MASK) - Content.COMPACT_BASE;
+    if (offset < 0 || offset >= Content.COMPACT_LIMIT || first.getWidth() !== 1) {
+      return start;
+    }
+    let end = start + 1;
+    if (start === cursor || first.overlay) {
+      return end;
+    }
+    const state = selected(start);
+    while (end < line.length && end !== cursor && end - start + offset < Content.COMPACT_LIMIT) {
+      const next = line.loadCell(end, this._cell);
+      if (next.content !== first.content + end - start || next.fg !== first.fg || next.bg !== first.bg ||
+          next.overlay || selected(end) !== state) {
+        break;
+      }
+      end++;
+    }
+    return end;
+  }
 
   public getRanges(line: IBufferLine, row: number, options: Required<ITerminalOptions>, cellWidth: number, dpr: number = 1): [number, number][] {
     const ranges: [number, number][] = [];

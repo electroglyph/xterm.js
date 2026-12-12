@@ -7,6 +7,31 @@ import { test, expect } from '@playwright/test';
 import { createTestContext, openTerminal } from './TestUtils';
 
 for (const renderer of ['DOM', 'WebGL']) {
+  test(`${renderer} fits an explicit label before a fixed border and copies its full text`, async ({ browser, browserName }) => {
+    test.skip(renderer === 'WebGL' && browserName !== 'chromium');
+    const ctx = await createTestContext(browser);
+    try {
+      await openTerminal(ctx, { fontFamily: 'monospace', fontSize: 24, squareCells: true, fontKerning: true, cols: 24, rows: 2 });
+      if (renderer === 'WebGL') {
+        await ctx.page.evaluate(() => {
+          const w = window as any;
+          w.term.loadAddon(new w.WebglAddon());
+        });
+      }
+      const label = 'shrine of light';
+      test.skip(!await ctx.page.evaluate(() => 'fontKerning' in document.createElement('canvas').getContext('2d')!), 'Canvas kerning required');
+      const run = (await ctx.proxy.compactText(label))!;
+      expect(run.columns).toBeLessThan(label.length);
+      await ctx.proxy.write(`\x1b[?25l${run.sequence}│`);
+      const border = await ctx.page.evaluate(x => (window as any).term.buffer.active.getLine(0).getCell(x).getChars(), run.columns);
+      expect(border).toBe('│');
+      await ctx.proxy.select(0, 0, run.columns);
+      expect(await ctx.proxy.getSelection()).toBe(label);
+    } finally {
+      await ctx.page.close();
+    }
+  });
+
   test(`${renderer} kerns text inside its columns without moving adjacent art`, async ({ browser, browserName }) => {
     test.skip(renderer === 'WebGL' && browserName !== 'chromium');
     const ctx = await createTestContext(browser);

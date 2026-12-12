@@ -512,7 +512,15 @@ export class WebglRenderer extends Disposable implements IRenderer {
         // Process any joined character ranges as needed. Because of how the
         // ranges are produced, we know that they are valid for the characters
         // and attributes of our input.
-        if (joinedRanges.length > 0 && x === joinedRanges[0][0] && isValidJoinRange) {
+        const compactEnd = cell.isCombined() ? this._kerning.compactEnd(line, x, cell, isCursorRow && isCursorVisible ? cursorX : -1, column => this._model.selection.isCellSelected(this._terminal, column, row)) : x;
+        if (compactEnd > x) {
+          isJoined = true;
+          lastCharX = compactEnd - 1;
+          cell = new JoinedCellData(cell, line.translateToString(false, x, compactEnd), compactEnd - x);
+          while (joinedRanges.length && joinedRanges[0][0] < compactEnd) {
+            joinedRanges.shift();
+          }
+        } else if (joinedRanges.length > 0 && x === joinedRanges[0][0] && isValidJoinRange) {
           range = joinedRanges.shift()!;
 
           // If the ligature's selection state is not consistent, don't join it. This helps the
@@ -597,7 +605,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
         modelUpdated = true;
 
         // Flag combined chars with a bit mask so they're easily identifiable
-        if (chars.length > 1) {
+        if (isJoined || chars.length > 1) {
           code |= COMBINED_CHAR_BIT_MASK;
         }
 
@@ -608,7 +616,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
         this._model.cells[i + RenderModelConstants.EXT_OFFSET] = this._cellColorResolver.result.ext;
 
         width = cell.getWidth();
-        this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg, kern && isJoined);
+        this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg, (kern || compactEnd > x) && isJoined);
 
         if (isJoined) {
           // Restore work cell
@@ -765,6 +773,7 @@ export class JoinedCellData extends AttributeData implements ICellData {
 
   constructor(firstCell: ICellData, chars: string, width: number) {
     super();
+    this.extended = firstCell.extended;
     this.fg = firstCell.fg;
     this.bg = firstCell.bg;
     this.combinedData = chars;

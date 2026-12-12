@@ -150,7 +150,16 @@ export class DomRendererRowFactory {
       // ranges are produced, we know that they are valid for the characters
       // and attributes of our input.
       let cell: ICellData = this._workCell;
-      if (joinedRanges.length > 0 && x === joinedRanges[0][0] && isValidJoinRange) {
+      const compactEnd = cell.isCombined() ? this._kerning.compactEnd(lineData, x, cell, isCursorRow && !this._coreService.isCursorHidden ? cursorX : -1, column => this._isCellInSelection(column, row)) : x;
+      if (compactEnd > x) {
+        isJoined = true;
+        lastCharX = compactEnd - 1;
+        cell = new JoinedCellData(cell, lineData.translateToString(false, x, compactEnd), compactEnd - x);
+        width = cell.getWidth();
+        while (joinedRanges.length && joinedRanges[0][0] < compactEnd) {
+          joinedRanges.shift();
+        }
+      } else if (joinedRanges.length > 0 && x === joinedRanges[0][0] && isValidJoinRange) {
         const range = joinedRanges.shift()!;
         // If the ligature's selection state is not consistent, don't join it. This helps the
         // selection render correctly regardless whether they should be joined.
@@ -210,7 +219,7 @@ export class DomRendererRowFactory {
         this._cellGlyphs.get(chars, options.fontFamily, glyphStyle, 'white', width);
 
       // lookup char render width and calc spacing
-      spacing = kern && isJoined ? 0 : width * cellWidth - widthCache.get(chars, cell.isBold(), cell.isItalic());
+      spacing = (kern || compactEnd > x) && isJoined ? 0 : width * cellWidth - widthCache.get(chars, cell.isBold(), cell.isItalic());
 
       if (!charElement) {
         charElement = this._document.createElement('span');
@@ -519,8 +528,11 @@ export class DomRendererRowFactory {
         charElement.textContent = text;
       }
       // apply letter-spacing rule
-      if (kern && isJoined) {
+      if ((kern || compactEnd > x) && isJoined) {
         charElement.style.width = `${width * cellWidth}px`;
+        if (compactEnd > x) {
+          charElement.style.overflow = 'hidden';
+        }
         charElement.style.fontKerning = 'normal';
         charElement.style.textAlign = 'left';
         charElement.style.letterSpacing = 'normal';

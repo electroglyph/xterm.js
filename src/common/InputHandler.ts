@@ -375,6 +375,8 @@ export class InputHandler extends Disposable implements IInputHandler {
     /**
      * DCS handler
      */
+    // DCS > columns + t printable-ASCII ST. Runs never wrap or displace the next row.
+    this.registerDcsHandler({ prefix: '>', intermediates: '+', final: 't' }, (text, params) => this._compactText(text, params));
     this._parser.registerDcsHandler({ intermediates: '$', final: 'q' }, new DcsHandler((data, params) => this.requestStatusString(data, params)));
   }
 
@@ -515,6 +517,55 @@ export class InputHandler extends Disposable implements IInputHandler {
         end: Math.min(viewportEnd, this._bufferService.rows - 1)
       });
     }
+  }
+
+  private _compactText(text: string, params: IParams): boolean {
+    const columns = params.params[0];
+    const buffer = this._activeBuffer;
+    const end = buffer.x + columns;
+    if (params.length !== 1 || params.hasSubParams(0) || columns < 1 || end > this._bufferService.cols ||
+        text.length > Content.COMPACT_LIMIT || text.length < columns || text.length > columns * 4 || /[^ -~]/.test(text)) {
+      return true;
+    }
+    const line = buffer.lines.get(buffer.ybase + buffer.y);
+    if (!line) {
+      return true;
+    }
+    const attrs = this._curAttrData;
+    if (buffer.x && line.getWidth(buffer.x - 1) === 2) {
+      line.setCellFromCodepoint(buffer.x - 1, 0, 1, attrs);
+    }
+    if (this._coreService.modes.insertMode) {
+      line.insertCells(buffer.x, columns, buffer.getNullCell(attrs));
+    }
+    const cell = new CellData();
+    cell.fg = attrs.fg;
+    cell.bg = attrs.bg;
+    cell.extended = attrs.extended;
+    // Keep each fragment in a normal width-one cell so selection, edits and
+    // reflow use terminal columns, and copying concatenates the original text.
+    let start = 0;
+    for (let i = 0; i < columns; i++) {
+      const stop = Math.round((i + 1) * text.length / columns);
+      cell.content = Content.IS_COMBINED_MASK | (1 << Content.WIDTH_SHIFT) | (Content.COMPACT_BASE + i);
+      cell.combinedData = text.slice(start, stop);
+      line.setCell(buffer.x++, cell);
+      start = stop;
+    }
+    if (end < this._bufferService.cols && !line.getWidth(end)) {
+      line.setCellFromCodepoint(end, 0, 1, attrs);
+    }
+    if (this._optionsService.rawOptions.screenReaderMode) {
+      for (const char of text) {
+        this._onA11yChar.fire(char);
+      }
+    }
+    const linkId = this._getCurrentLinkId();
+    if (linkId) {
+      this._oscLinkService.addLineToLink(linkId, buffer.ybase + buffer.y);
+    }
+    this._dirtyRowTracker.markDirty(buffer.y);
+    return true;
   }
 
   private _setCellOverlay(params: IParams): boolean {

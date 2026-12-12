@@ -75,6 +75,28 @@ describe('InputHandler', () => {
     inputHandler = new TestInputHandler(bufferService, new MockCharsetService(), coreService, new MockLogService(), optionsService, oscLinkService, new MockMouseStateService(), new MockUnicodeService());
   });
 
+  describe('compact text', () => {
+    it('keeps the original text and occupies the requested columns across split writes', async () => {
+      await inputHandler.parseP('|\x1bP>4+tto');
+      await inputHandler.parseP('wn hall\x1b\\|');
+      const line = bufferService.buffer.lines.get(0)!;
+      assert.equal(bufferService.buffer.x, 6);
+      assert.equal(line.translateToString(true), '|town hall|');
+      assert.equal(line.translateToString(false, 1, 5), 'town hall');
+      assert.equal(line.translateToString(false, 1, 3), 'town ');
+      await inputHandler.parseP('\x1b[4G!');
+      assert.equal(line.translateToString(true), '|town !ll|');
+    });
+
+    it('ignores invalid widths, non-ASCII and runs crossing the right margin', async () => {
+      await inputHandler.parseP('\x1bP>0+tab\x1b\\\x1bP>1+t═\x1b\\\x1bP>1+tabcde\x1b\\');
+      assert.equal(bufferService.buffer.x, 0);
+      await inputHandler.parseP('\x1b[80G\x1bP>2+tabc\x1b\\');
+      assert.equal(bufferService.buffer.x, 79);
+      assert.equal(bufferService.buffer.lines.get(0)!.translateToString(true), '');
+    });
+  });
+
   describe('cell glyph overlays', () => {
     it('sets, replaces and clears an overlay without changing the base cell or cursor', async () => {
       await inputHandler.parseP('\x1b[34;40mO\x1b[1D');

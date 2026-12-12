@@ -8,6 +8,7 @@ import { CoreBrowserTerminal as TerminalCore } from '../CoreBrowserTerminal';
 import { IBufferRange, ITerminal } from '../Types';
 import { Disposable } from '../../common/Lifecycle';
 import { ITerminalOptions } from '../../common/Types';
+import { Content } from '../../common/buffer/Constants';
 import { AddonManager } from '../../common/public/AddonManager';
 import { BufferNamespaceApi } from '../../common/public/BufferNamespaceApi';
 import { ParserApi } from '../../common/public/ParserApi';
@@ -24,6 +25,7 @@ let $value = 0;
 
 export class Terminal extends Disposable implements ITerminalApi {
   private _core: ITerminal;
+  private _textMetrics?: CanvasRenderingContext2D;
   private _addonManager: AddonManager;
   private _parser: IParser | undefined;
   private _buffer: BufferNamespaceApi | undefined;
@@ -133,6 +135,26 @@ export class Terminal extends Disposable implements ITerminalApi {
   public get dimensions(): IRenderDimensions | undefined {
     return this._core.dimensions;
   }
+  public compactText(text: string): { columns: number, sequence: string } | undefined {
+    const options = this.options;
+    if (!options.fontKerning || options.letterSpacing || !text || text.length > Content.COMPACT_LIMIT || /[^ -~]/.test(text)) {
+      return undefined;
+    }
+    const width = this.dimensions?.css.cell.width;
+    const ctx = this._textMetrics ??= this.element?.ownerDocument.createElement('canvas').getContext('2d') ?? undefined;
+    if (!width || !ctx || !('fontKerning' in ctx)) {
+      return undefined;
+    }
+    ctx.font = `${options.fontWeight} ${options.fontSize}px ${options.fontFamily}`;
+    ctx.fontKerning = 'normal';
+    const metrics = ctx.measureText(text);
+    const columns = Math.ceil(Math.max(metrics.width, metrics.actualBoundingBoxRight) / width);
+    if (!columns || columns >= text.length || columns * 4 < text.length || metrics.actualBoundingBoxLeft > 0) {
+      return undefined;
+    }
+    return { columns, sequence: `\x1bP>${columns}+t${text}\x1b\\` };
+  }
+
   public get options(): Required<ITerminalOptions> {
     return this._publicOptions;
   }

@@ -43,6 +43,11 @@ export const enum Content {
    */
   CODEPOINT_MASK = 0x1FFFFF,
 
+  // Combined cells store their text separately. Reserve non-Unicode values
+  // in the codepoint field for the column offset within a compact run.
+  COMPACT_BASE = 0x110000,
+  COMPACT_LIMIT = 128,
+
   /**
    * bit 22       flag indicating whether a cell contains combined content
    *              read:   `isCombined = content & Content.IS_COMBINED_MASK;`

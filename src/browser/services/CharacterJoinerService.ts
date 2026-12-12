@@ -22,6 +22,7 @@ export class JoinedCellData extends AttributeData implements ICellData {
 
   constructor(firstCell: ICellData, chars: string, width: number) {
     super();
+    this.extended = firstCell.extended;
     this.fg = firstCell.fg;
     this.bg = firstCell.bg;
     this.combinedData = chars;
