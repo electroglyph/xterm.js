@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import { FontKerning } from 'browser/renderer/shared/FontKerning';
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
@@ -46,6 +47,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
   private _rowHasBlinkingCells: boolean[] = [];
   private _rowHasBlinkingCellsCount: number = 0;
   private _workCell: ICellData = new CellData();
+  private readonly _kerning: FontKerning;
   private _cellColorResolver: CellColorResolver;
 
   private _canvas: HTMLCanvasElement;
@@ -101,6 +103,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
 
     this._register(this._themeService.onChangeColors(() => this._handleColorChange()));
 
+    this._kerning = new FontKerning(_coreBrowserService.mainDocument, _decorationService);
     this._cellColorResolver = new CellColorResolver(this._terminal, this._optionsService, this._model.selection, this._decorationService, this._coreBrowserService, this._themeService);
 
     this._core = (this._terminal as any)._core;
@@ -485,6 +488,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
       isCursorRow = cursorY === row;
       skipJoinedCheckUntilX = 0;
       joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+      const kern = this._optionsService.rawOptions.fontKerning && !joinedRanges.length;
+      if (kern) {
+        joinedRanges = this._kerning.getRanges(line, row, this._optionsService.rawOptions, this.dimensions.device.cell.width, this._devicePixelRatio);
+      }
       for (x = 0; x < terminal.cols; x++) {
         lastBg = this._cellColorResolver.result.bg;
         line.loadCell(x, cell);
@@ -601,7 +608,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
         this._model.cells[i + RenderModelConstants.EXT_OFFSET] = this._cellColorResolver.result.ext;
 
         width = cell.getWidth();
-        this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg);
+        this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg, kern && isJoined);
 
         if (isJoined) {
           // Restore work cell
@@ -627,7 +634,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
   }
 
   private _nullModelCell(x: number, y: number, cellIndex: number, bg: number, fg: number, ext: number): void {
-    this._glyphRenderer.value!.updateCell(x, y, NULL_CELL_CODE, bg, fg, ext, NULL_CELL_CHAR, 0, 0);
+    this._glyphRenderer.value!.updateCell(x, y, NULL_CELL_CODE, bg, fg, ext, NULL_CELL_CHAR, 0, 0, false);
     this._model.cells[cellIndex] = NULL_CELL_CODE;
     this._model.cells[cellIndex + RenderModelConstants.BG_OFFSET] = bg;
     this._model.cells[cellIndex + RenderModelConstants.FG_OFFSET] = fg;

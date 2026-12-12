@@ -123,6 +123,13 @@ declare module '@xterm/xterm' {
     fontFamily?: string;
 
     /**
+     * Apply native font kerning within short words that fit their original
+     * cells. Requires zero letter spacing and canvas fontKerning support.
+     * Defaults to false.
+     */
+    fontKerning?: boolean;
+
+    /**
      * The font weight used to render non-bold text.
      */
     fontWeight?: FontWeight;

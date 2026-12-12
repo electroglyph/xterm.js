@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import { FontKerning } from '../shared/FontKerning';
 import { CellGlyphRasterizer } from '../shared/CellGlyph';
 import { IColor } from '../../../common/Types';
 import { IBufferLine, ICellData, ICellOverlay } from '../../../common/buffer/Types';
@@ -37,6 +38,7 @@ export const enum RowCss {
 
 
 export class DomRendererRowFactory {
+  private readonly _kerning: FontKerning;
   private readonly _cellGlyphs: CellGlyphRasterizer;
   public readonly cellGlyphs = new WeakMap<HTMLElement, { column: number, columns: number, text: string, style: string }>();
   private _workCell: CellData = new CellData();
@@ -56,6 +58,7 @@ export class DomRendererRowFactory {
     @IDecorationService private readonly _decorationService: IDecorationService,
     @IThemeService private readonly _themeService: IThemeService
   ) {
+    this._kerning = new FontKerning(_document, _decorationService);
     this._cellGlyphs = new CellGlyphRasterizer(_document);
   }
 
@@ -92,7 +95,11 @@ export class DomRendererRowFactory {
     }
     const options = this._optionsService.rawOptions;
     const renderTiles = cellHeight > 0 && options.lineHeight === 1 && options.letterSpacing === 0;
-    const joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+    let joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+    const kern = options.fontKerning && !joinedRanges.length && linkStart === -1;
+    if (kern) {
+      joinedRanges = this._kerning.getRanges(lineData, row, options, cellWidth);
+    }
     const colors = this._themeService.colors;
 
     let lineLength = lineData.getNoBgTrimmedLength();
@@ -203,7 +210,7 @@ export class DomRendererRowFactory {
         this._cellGlyphs.get(chars, options.fontFamily, glyphStyle, 'white', width);
 
       // lookup char render width and calc spacing
-      spacing = width * cellWidth - widthCache.get(chars, cell.isBold(), cell.isItalic());
+      spacing = kern && isJoined ? 0 : width * cellWidth - widthCache.get(chars, cell.isBold(), cell.isItalic());
 
       if (!charElement) {
         charElement = this._document.createElement('span');
@@ -512,7 +519,12 @@ export class DomRendererRowFactory {
         charElement.textContent = text;
       }
       // apply letter-spacing rule
-      if (spacing !== this.defaultSpacing) {
+      if (kern && isJoined) {
+        charElement.style.width = `${width * cellWidth}px`;
+        charElement.style.fontKerning = 'normal';
+        charElement.style.textAlign = 'center';
+        charElement.style.letterSpacing = 'normal';
+      } else if (spacing !== this.defaultSpacing) {
         charElement.style.letterSpacing = `${spacing}px`;
       }
 

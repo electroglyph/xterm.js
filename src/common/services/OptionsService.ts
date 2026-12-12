@@ -22,6 +22,7 @@ export const DEFAULT_OPTIONS: Readonly<Required<ITerminalOptions>> = {
   documentOverride: null,
   fastScrollSensitivity: 5,
   fontFamily: 'monospace',
+  fontKerning: false,
   fontSize: 15,
   fontWeight: 'normal',
   fontWeightBold: 'bold',

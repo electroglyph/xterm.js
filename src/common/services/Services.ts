@@ -217,6 +217,7 @@ export interface ITerminalOptions {
   fastScrollSensitivity?: number;
   fontSize?: number;
   fontFamily?: string;
+  fontKerning?: boolean;
   fontWeight?: FontWeight;
   fontWeightBold?: FontWeight;
   ignoreBracketedPasteMode?: boolean;

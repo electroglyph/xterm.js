@@ -62,6 +62,7 @@ export class TextureAtlas implements ITextureAtlas {
   private _warmUpQueue: InstanceType<typeof IdleTaskQueue> | undefined;
 
   private _cacheMap: FourKeyMap<number, number, number, number, IRasterizedGlyph> = new FourKeyMap();
+  private readonly _cacheMapKerned = new FourKeyMap<string, number, number, number, IRasterizedGlyph>();
   private _cacheMapCombined: FourKeyMap<string, number, number, number, IRasterizedGlyph> = new FourKeyMap();
 
   private readonly _overlayCache = new TwoKeyMap<number, number, IRasterizedGlyph>();
@@ -156,6 +157,7 @@ export class TextureAtlas implements ITextureAtlas {
     }
     this._cacheMap.clear();
     this._cacheMapCombined.clear();
+    this._cacheMapKerned.clear();
     this._overlayCache.clear();
     this._didWarmUp = false;
 
@@ -286,14 +288,15 @@ export class TextureAtlas implements ITextureAtlas {
     this._overflowSizePage = undefined;
     this._cacheMap.clear();
     this._cacheMapCombined.clear();
+    this._cacheMapKerned.clear();
     this._overlayCache.clear();
     this._didWarmUp = false;
     this._pageLayoutVersion++;
     this._logService.debug(`Evicted ${pageCount} WebGL atlas pages in ${(performance.now() - startTime).toFixed(2)}ms`);
   }
 
-  public getRasterizedGlyphCombinedChar(chars: string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
-    return this._getFromCacheMap(this._cacheMapCombined, chars, bg, fg, ext, restrictToCellHeight, domContainer);
+  public getRasterizedGlyphCombinedChar(chars: string, kern: boolean, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
+    return this._getFromCacheMap(kern ? this._cacheMapKerned : this._cacheMapCombined, chars, bg, fg, ext, restrictToCellHeight, domContainer);
   }
 
   public getRasterizedGlyph(code: number, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
@@ -321,7 +324,7 @@ export class TextureAtlas implements ITextureAtlas {
     const keyBg = cacheKeyBg(bg, fg, this._config);
     $glyph = cacheMap.get(key, keyBg, fg, ext);
     if (!$glyph) {
-      $glyph = this._drawToCache(key, bg, fg, ext, restrictToCellHeight, domContainer);
+      $glyph = this._drawToCache(key, bg, fg, ext, restrictToCellHeight, domContainer, cacheMap === this._cacheMapKerned);
       cacheMap.set(key, keyBg, fg, ext, $glyph);
     }
     return $glyph;
@@ -541,7 +544,7 @@ export class TextureAtlas implements ITextureAtlas {
     return result;
   }
 
-  private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
+  private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined, kern: boolean = false): IRasterizedGlyph {
     const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
 
     // Uncomment for debugging
@@ -811,8 +814,12 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.stroke();
     }
 
-    // Draw the character
-    if (!customGlyph) {
+    // Keep the original columns even when the word uses less ink.
+    if (kern) {
+      this._tmpCtx.fontKerning = 'normal';
+      this._tmpCtx.textAlign = 'center';
+      this._tmpCtx.fillText(chars, padding + this._config.deviceCellWidth * chWidth / 2, padding + this._config.deviceCharHeight);
+    } else if (!customGlyph) {
       const tile = this._cellGlyphs?.draw(chars, this._config.fontFamily, fontStyle + fontWeight, this._tmpCtx.fillStyle, chWidth);
       if (tile) {
         this._tmpCtx.drawImage(tile, padding, padding, this._config.deviceCellWidth * chWidth, this._config.deviceCellHeight);
