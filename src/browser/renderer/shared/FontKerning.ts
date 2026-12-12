@@ -20,7 +20,7 @@ export class FontKerning {
   public getRanges(line: IBufferLine, row: number, options: Required<ITerminalOptions>, cellWidth: number, dpr: number = 1): [number, number][] {
     const ranges: [number, number][] = [];
     const ctx = this._ctx ??= this._document.createElement('canvas').getContext('2d') ?? undefined;
-    if (options.squareCells || !ctx || !('fontKerning' in ctx) || options.letterSpacing !== 0) {
+    if (!ctx || !('fontKerning' in ctx) || options.letterSpacing !== 0) {
       return ranges;
     }
 
@@ -49,6 +49,10 @@ export class FontKerning {
         continue;
       }
       const text = line.translateToString(false, start, x);
+      // Keep punctuation-only map features in their individual tiles.
+      if (options.squareCells && !/[\p{L}\p{N}]/u.test(text)) {
+        continue;
+      }
       const weight = cell.isBold() ? options.fontWeightBold : options.fontWeight;
       ctx.font = `${cell.isItalic() ? 'italic ' : ''}${weight} ${options.fontSize * dpr}px ${options.fontFamily}`;
       ctx.fontKerning = 'none';
@@ -56,9 +60,9 @@ export class FontKerning {
       ctx.fontKerning = 'normal';
       const metrics = ctx.measureText(text);
       const spare = cellWidth * (x - start) - metrics.width;
-      // Centering must move the ends by less than half a cell. Ignore fonts
-      // with no pair adjustment, and never squeeze a run to make it fit.
-      if (metrics.width === unkerned || spare < 0 || spare >= cellWidth ||
+      // Square tiles intentionally reserve more space than the text needs.
+      // Both renderers center the word without moving the following column.
+      if (metrics.width === unkerned || spare < 0 || (!options.squareCells && spare >= cellWidth) ||
           metrics.actualBoundingBoxLeft > spare / 2 || metrics.actualBoundingBoxRight > metrics.width + spare / 2) {
         continue;
       }
